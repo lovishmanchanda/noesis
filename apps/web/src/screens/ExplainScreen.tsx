@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { ConfusionMatrix } from '../components/finish/ConfusionMatrix';
 import { Scatter } from '../components/finish/Scatter';
 import { Bars } from '../components/train/Bars';
-import { Notice, count } from '../components/ui';
+import { Notice, count, percent } from '../components/ui';
 import { useCandidate } from '../finish/candidate';
 import { ensureModel, useFinish } from '../finish/model';
 import { formatScore } from '../runs/metrics';
@@ -195,14 +195,17 @@ export function ExplainScreen() {
           <h2>What the model relies on</h2>
           <p className="muted">
             Each bar shows how much the score gets worse when that column&apos;s values are
-            shuffled. A column near the top matters most. If one column dominates, ask whether it
-            could be giving the answer away.
+            shuffled. A column near the top matters most, and one at zero makes no difference. If
+            one column dominates, ask whether it could be giving the answer away.
           </p>
           <Bars
             label="Importance of each column"
             signed={false}
             limit={12}
-            items={explanation.importance.map((i) => ({ feature: i.feature, value: i.importance }))}
+            items={explanation.importance.map((i) => ({
+              feature: i.feature,
+              value: Math.max(0, i.importance),
+            }))}
           />
         </section>
 
@@ -211,8 +214,8 @@ export function ExplainScreen() {
             <h2>Right and wrong calls</h2>
             <p className="muted">
               Each row is the true class. The shaded green cell is the share called right; the other
-              cells show what it was mistaken for. {formatScore(1 - (explanation.errorRate ?? 0))}{' '}
-              of rows were called correctly.
+              cells show what it was mistaken for. {percent(1 - (explanation.errorRate ?? 0))} of
+              rows were called correctly.
             </p>
             <ConfusionMatrix
               classes={explanation.confusion.classes}

@@ -1,0 +1,167 @@
+import type { ColumnProfile, TrainOutcome } from '@noesis/engine-client';
+import { describe, expect, it } from 'vitest';
+import { friendlyError } from '../src/engine/errors';
+import { fileBytes, fileStem } from '../src/finish/files';
+import { FIRST_REASON, testWasUsed } from '../src/finish/finalTest';
+import { runPayload } from '../src/finish/info';
+import { compareScores } from '../src/finish/model';
+import { gapSentence } from '../src/screens/TestScreen';
+import { buildTrainingPipeline } from '../src/pipeline/build';
+import { finishedRecord, startedRecord, summaryOf, type RunRecord } from '../src/runs/records';
+import { blockedReason } from '../src/state/gates';
+import { initialProject, type ProjectState } from '../src/state/project';
+
+const col = (name: string): ColumnProfile => ({
+  name,
+  dtype: 'float',
+  missing: 0,
+  missingPct: 0,
+  unique: 100,
+  uniquePct: 0.1,
+  constant: false,
+  idLike: false,
+});
+
+function project(): ProjectState {
+  return {
+    ...initialProject(),
+    name: 'Home Prices!',
+    goal: 'number',
+    roles: { area: 'feature', price: 'target' },
+    dataset: {
+      name: 'x.csv',
+      source: 'file',
+      settings: {},
+      profile: {
+        rows: 100,
+        columnCount: 2,
+        duplicates: 0,
+        memoryMB: 1,
+        columns: [col('area'), col('price')],
+      },
+    },
+    model: { algorithm: 'ridge', params: {}, preset: null },
+  };
+}
+
+function record(extra: Partial<RunRecord> = {}): RunRecord {
+  const p = project();
+  const { pipeline } = buildTrainingPipeline(p);
+  const outcome: TrainOutcome = {
+    status: 'succeeded',
+    durationMs: 10,
+    validation: { rmse: 10, r2: 0.9 },
+    train: { rmse: 8, r2: 0.95 },
+    classRecall: { a: { recall: 0.1, support: 20, share: 0.2 } },
+  };
+  const started = startedRecord({
+    runId: 'run_1',
+    pipeline,
+    nodeHashes: {},
+    modelNode: 'm1',
+    dataset: { name: 'x.csv', fingerprint: 'abc', rows: 100 },
+    primaryMetric: 'rmse',
+    vizLevel: 'off',
+    label: 'ridge #1',
+  });
+  return { ...finishedRecord(started, outcome, 0), ...extra };
+}
+
+describe('the final test log', () => {
+  it('counts a run as tested once it has an entry in the log', () => {
+    expect(testWasUsed(record())).toBe(false);
+    expect(
+      testWasUsed(record({ testAccess: [{ at: '2026-11-10T10:00:00Z', reason: FIRST_REASON }] })),
+    ).toBe(true);
+  });
+
+  it('puts the test score into what the rules see, and the class recall', () => {
+    const r = record({ metrics: { ...record().metrics, test: { rmse: 12, r2: 0.8 } } });
+    const s = summaryOf(r, []);
+    expect(s.testScore).toBe(12);
+    expect(s.classRecall?.['a']?.recall).toBe(0.1);
+    expect(summaryOf(record(), []).testScore).toBeUndefined();
+  });
+});
+
+describe('the gap between validation and test', () => {
+  it('says so when the scores are close', () => {
+    expect(gapSentence('rmse', 10, 10.1)).toMatch(/very close/);
+  });
+  it('warns when the test score is clearly worse, for a lower-is-better score', () => {
+    expect(gapSentence('rmse', 10, 13)).toMatch(/clearly worse/);
+    expect(gapSentence('r2', 0.9, 0.6)).toMatch(/clearly worse/);
+  });
+  it('calls a small drop normal and a gain luck', () => {
+    expect(gapSentence('rmse', 10, 10.6)).toMatch(/a little worse/);
+    expect(gapSentence('rmse', 10, 8)).toMatch(/better/);
+  });
+  it('says nothing when a score is missing', () => {
+    expect(gapSentence('rmse', null, 3)).toBe('');
+  });
+});
+
+describe('training a run again', () => {
+  it('measures the biggest difference as a share of the saved score', () => {
+    expect(compareScores({ rmse: 10, r2: 0.9 }, { rmse: 10, r2: 0.9 })).toBe(0);
+    expect(compareScores({ rmse: 10 }, { rmse: 11 })).toBeCloseTo(0.1);
+    expect(compareScores({ rmse: null }, { rmse: 5 })).toBe(0);
+    expect(compareScores(null, { rmse: 5 })).toBe(0);
+  });
+});
+
+describe('files', () => {
+  it('turns text and base64 files into bytes', () => {
+    expect([
+      ...fileBytes({ name: 'a.txt', mime: 'text/plain', encoding: 'text', content: 'hé' }),
+    ]).toEqual([104, 195, 169]);
+    expect([
+      ...fileBytes({ name: 'a.zip', mime: 'application/zip', encoding: 'base64', content: 'AQID' }),
+    ]).toEqual([1, 2, 3]);
+  });
+  it('makes a safe file name from the project name', () => {
+    expect(fileStem('Home Prices!')).toBe('home-prices');
+    expect(fileStem('  ')).toBe('model');
+  });
+  it('gives the engine the facts the model card needs', () => {
+    const payload = runPayload(record(), {
+      ...project(),
+      splitResult: { rows: { train: 70, validation: 15, test: 15 } },
+    });
+    expect(payload).toMatchObject({
+      name: 'Home Prices!',
+      fileName: 'home-prices',
+      algorithm: 'ridge',
+      rows: { test: 15 },
+    });
+  });
+});
+
+describe('moving on from the last screens', () => {
+  const p = { ...project(), candidate: 'run_1' };
+  it('needs a chosen run before Explain', () => {
+    expect(blockedReason('explain', { ...p, candidate: null }, [record()])).toMatch(
+      /Choose the run/,
+    );
+    expect(blockedReason('explain', p, [record()])).toBeUndefined();
+  });
+  it('needs the final test to have run before moving past it', () => {
+    expect(blockedReason('test', p, [record()])).toMatch(/Run the final test/);
+    const tested = record({
+      metrics: { ...record().metrics, test: { rmse: 11 } },
+      testAccess: [{ at: '2026-11-10T10:00:00Z', reason: FIRST_REASON }],
+    });
+    expect(blockedReason('test', p, [tested])).toBeUndefined();
+  });
+});
+
+describe('engine messages', () => {
+  it('drops the technical code from a message', () => {
+    expect(
+      friendlyError(
+        'ValueError',
+        "ValueError: E_MISSING_COLUMNS: the new data has no column 'area'",
+      ),
+    ).toBe("The new data has no column 'area'");
+  });
+});

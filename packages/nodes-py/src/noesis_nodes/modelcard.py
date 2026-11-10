@@ -35,6 +35,14 @@ def data_quality(frame: pd.DataFrame, target: str | None) -> dict[str, Any]:
     return out
 
 
+LABELS = {"rmse": "RMSE", "mae": "MAE", "mape": "MAPE", "r2": "R²", "accuracy": "Accuracy", "f1": "F1", "precision": "Precision",
+          "recall": "Recall", "roc_auc": "ROC AUC", "pr_auc": "PR AUC", "log_loss": "Log loss"}
+
+
+def _label(name: str) -> str:
+    return LABELS.get(name, name)
+
+
 def _number(value: Any) -> str:
     return "n/a" if not isinstance(value, (int, float)) else f"{value:.4g}"
 
@@ -42,7 +50,7 @@ def _number(value: Any) -> str:
 def _scores(title: str, scores: dict[str, Any] | None) -> list[str]:
     if not scores:
         return []
-    return [f"**{title}**", "", "| Score | Value |", "|---|---|", *[f"| {name} | {_number(v)} |" for name, v in scores.items()], ""]
+    return [f"**{title}**", "", "| Score | Value |", "|---|---|", *[f"| {_label(name)} | {_number(v)} |" for name, v in scores.items()], ""]
 
 
 def describe_step(node: dict) -> str:
@@ -124,12 +132,12 @@ def model_card(pipeline: dict, run: dict, quality: dict | None = None, counts: d
     lines += _scores("On validation rows (used to compare models)", metrics.get("validation"))
     spread = metrics.get("spread")
     if spread:
-        lines += ["Across folds (mean and spread):", ""] + [f"- {k}: {_number(v.get('mean'))} ± {_number(v.get('std'))}" for k, v in spread.items()] + [""]
+        lines += ["Across folds (mean and spread):", ""] + [f"- {_label(k)}: {_number(v.get('mean'))} ± {_number(v.get('std'))}" for k, v in spread.items()] + [""]
     if metrics.get("test"):
         lines += _scores("On test rows (the one-time final check)", metrics["test"])
         if run.get("testInterval"):
             low, high = run["testInterval"]
-            lines += [f"A range for the test {run.get('primaryMetric')}, from resampling the test rows: {_number(low)} to {_number(high)}.", ""]
+            lines += [f"A range for the test {_label(str(run.get('primaryMetric')))}, from resampling the test rows: {_number(low)} to {_number(high)}.", ""]
     else:
         lines += ["The final test has not been run.", ""]
 
