@@ -15,12 +15,25 @@ describe('screen status', () => {
     expect(screenStatus('project', 'data', ['project']).status).toBe('done');
   });
 
-  it('locks screens that arrive in a later version', () => {
-    const done = SCREENS.filter((s) => s.available).map((s) => s.id);
-    expect(screenStatus('explain', 'split', done)).toMatchObject({
+  it('has every one of the fourteen screens available, each locked behind the one before it', () => {
+    expect(SCREENS.every((s) => s.available)).toBe(true);
+    expect(
+      screenStatus(
+        'test',
+        'explain',
+        SCREENS.slice(0, 11).map((s) => s.id),
+      ),
+    ).toMatchObject({
       status: 'locked',
-      reason: 'Coming in a later version.',
+      reason: 'Finish "Explain" first.',
     });
+    expect(
+      screenStatus(
+        'export',
+        'test',
+        SCREENS.slice(0, 13).map((s) => s.id),
+      ).status,
+    ).toBe('todo');
   });
 
   it('lists the fourteen screens in order', () => {

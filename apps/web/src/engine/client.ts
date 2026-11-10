@@ -4,13 +4,19 @@ import {
   type Engine,
   type EarlyRunResult,
   type EngineProgress,
+  type ExportFile,
+  type ExportFormat,
+  type Explanation,
+  type FinalTestResult,
   type LoadSettings,
+  type PredictCsvResult,
+  type PredictRowResult,
   type TrainOutcome,
   type TrainRequest,
   type TrainingEvent,
 } from '@noesis/engine-client';
 import { friendlyError } from './errors';
-import type { WorkerMessage, WorkerRequest, WorkerResult } from './protocol';
+import type { CallName, WorkerMessage, WorkerRequest, WorkerResult } from './protocol';
 
 type Distribute<T> = T extends unknown ? Omit<T, 'id'> : never;
 interface Waiting {
@@ -129,6 +135,67 @@ export class BrowserEngine implements Engine {
       },
       onEvents,
     )) as TrainOutcome;
+  }
+
+  private async call<T>(
+    fn: CallName,
+    args: string[],
+    extra: { file?: { name: string; bytes: ArrayBuffer }; blob?: Uint8Array } = {},
+  ): Promise<T> {
+    return (await this.send({ type: 'call', fn, args, ...extra })) as T;
+  }
+
+  hasRun(runId: string): Promise<boolean> {
+    return this.call<boolean>('has_run', [runId]);
+  }
+
+  explain(runId: string): Promise<Explanation> {
+    return this.call<Explanation>('explain_run', [runId]);
+  }
+
+  finalTest(runId: string, metrics: string[], unlockReason = ''): Promise<FinalTestResult> {
+    return this.call<FinalTestResult>('test_run', [runId, JSON.stringify(metrics), unlockReason]);
+  }
+
+  predictCsv(runId: string, file: { name: string; bytes: ArrayBuffer }): Promise<PredictCsvResult> {
+    return this.call<PredictCsvResult>('predict_csv', [runId, file.name], { file });
+  }
+
+  predictRow(runId: string, values: Record<string, unknown>): Promise<PredictRowResult> {
+    return this.call<PredictRowResult>('predict_row', [runId, JSON.stringify(values)]);
+  }
+
+  async exportText(
+    pipeline: string,
+    run: Record<string, unknown>,
+    formats: ExportFormat[],
+  ): Promise<ExportFile[]> {
+    const out = await this.call<{ files: ExportFile[] }>('export_text', [
+      pipeline,
+      JSON.stringify(run),
+      JSON.stringify(formats),
+    ]);
+    return out.files;
+  }
+
+  async exportBundle(runId: string, run: Record<string, unknown>): Promise<ExportFile[]> {
+    const out = await this.call<{ files: ExportFile[] }>('export_bundle', [
+      runId,
+      JSON.stringify(run),
+    ]);
+    return out.files;
+  }
+
+  cacheKeys(): Promise<string[]> {
+    return this.call<string[]>('cache_keys', []);
+  }
+
+  cacheExport(key: string): Promise<Uint8Array | null> {
+    return this.call<Uint8Array | null>('cache_export', [key]);
+  }
+
+  cacheImport(key: string, blob: Uint8Array): Promise<boolean> {
+    return this.call<boolean>('cache_import', [key], { blob });
   }
 
   /**

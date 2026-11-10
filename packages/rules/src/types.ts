@@ -91,6 +91,10 @@ export interface RunSummary {
   stopped?: string;
   /** Hash of the model step when it ran. A run only counts while the steps before it are unchanged. */
   nodeHash?: string;
+  /** Classification: recall, rows and share of each class on the validation rows. */
+  classRecall?: Record<string, { recall: number; support: number; share: number }> | null;
+  /** The score on the test rows, once the final test has been run for this run. */
+  testScore?: number | null;
 }
 
 export interface RuleSettings {

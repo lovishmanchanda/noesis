@@ -32,13 +32,19 @@ export interface RunRecord {
     validation: Scores | null;
     spread: TrainOutcome['spread'] | null;
     folds: Scores[] | null;
-    /** Stays null until the final test (Phase 4). */
+    /** Stays null until the final test. */
     test: Scores | null;
   };
   /** Curves and how the fit ended, in the engine's own words. */
   fit: Record<string, unknown> | null;
   error: RunError | null;
+  /** Every time the test rows were scored for this run, and why. The first has the reason "First final test". */
   testAccess: { at: string; reason: string }[];
+  /** A 95% range for the test score, from resampling the test rows. */
+  testInterval?: [number, number] | null;
+  testRows?: number;
+  /** Classification: recall, rows and share of each class on the validation rows. */
+  classRecall?: Record<string, { recall: number; support: number; share: number }> | null;
   parentRunId: string | null;
   vizLevel: string;
   eventCount: number;
@@ -112,6 +118,7 @@ export function finishedRecord(
     },
     fit: outcome.fit ?? null,
     error: outcome.error ?? null,
+    classRecall: outcome.classRecall ?? null,
     eventCount,
   };
 }
@@ -157,6 +164,8 @@ export function summaryOf(r: RunRecord, baselineAlgorithms: readonly string[]): 
     ...(train ? { trainLoss: train } : {}),
     ...(val ? { validationLoss: val } : {}),
     nodeHash: r.modelHash,
+    ...(r.classRecall ? { classRecall: r.classRecall } : {}),
+    ...(r.metrics.test ? { testScore: r.metrics.test[r.primaryMetric] ?? null } : {}),
   };
 }
 

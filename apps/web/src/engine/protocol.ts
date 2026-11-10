@@ -24,9 +24,40 @@ export type WorkerRequest =
       hashes: string;
       runId: string;
       viz: VizLevel;
+    }
+  /** A call to one of the session functions listed in the worker, with plain-text arguments. */
+  | {
+      id: number;
+      type: 'call';
+      fn: CallName;
+      args: string[];
+      /** A file the call reads, for example the new CSV to predict. */
+      file?: { name: string; bytes: ArrayBuffer };
+      /** Bytes handed to the call, for a result-cache entry. */
+      blob?: Uint8Array;
     };
 
-export type WorkerResult = DatasetProfile | EarlyRunResult | TrainOutcome | null;
+export type CallName =
+  | 'has_run'
+  | 'explain_run'
+  | 'test_run'
+  | 'predict_csv'
+  | 'predict_row'
+  | 'export_text'
+  | 'export_bundle'
+  | 'cache_keys'
+  | 'cache_export'
+  | 'cache_import';
+
+export type WorkerResult =
+  | DatasetProfile
+  | EarlyRunResult
+  | TrainOutcome
+  | Uint8Array
+  | boolean
+  | string[]
+  | Record<string, unknown>
+  | null;
 
 export type WorkerMessage =
   | { type: 'progress'; stage: string; step: number; steps: number }

@@ -12,6 +12,11 @@ export function friendlyError(name: string, message: string): string {
     return 'The file is too big for this computer to hold in the browser. Try a smaller sample of the rows.';
   }
   if (/KeyError/.test(name)) return message.replace(/^KeyError:\s*/, '').replace(/^"|"$/g, '');
-  const cleaned = message.replace(/^[\w.]*(Error|Exception):\s*/, '').trim();
-  return cleaned || 'Something went wrong while reading the file.';
+  const cleaned = message
+    .replace(/^[\w.]*(Error|Exception):\s*/, '')
+    .replace(/^E_[A-Z_]+:\s*/, '')
+    .trim();
+  return cleaned
+    ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1)
+    : 'Something went wrong while reading the file.';
 }

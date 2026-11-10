@@ -79,6 +79,17 @@ export function blockedReason(
       return runs.some((r) => r.runId === p.candidate && r.status === 'succeeded')
         ? undefined
         : 'The chosen run is no longer available. Choose another.';
+    case 'explain':
+      return runs.some((r) => r.runId === p.candidate && r.status === 'succeeded')
+        ? undefined
+        : 'Choose the run you want to test on the Compare screen.';
+    case 'test': {
+      if (p.goal === 'groups') return undefined;
+      const chosen = runs.find((r) => r.runId === p.candidate);
+      return chosen && chosen.testAccess.length > 0 && chosen.metrics.test
+        ? undefined
+        : 'Run the final test to continue.';
+    }
     default:
       return undefined;
   }

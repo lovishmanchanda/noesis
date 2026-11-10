@@ -1107,3 +1107,86 @@ tr.primary-row td {
     transition: none;
   }
 }
+
+/* Explain, Final test and Export */
+.confusion {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.confusion th,
+.confusion td {
+  padding: 6px 12px;
+  text-align: center;
+  border: 1px solid var(--border);
+}
+.confusion th.corner {
+  font-weight: 400;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: left;
+}
+.confusion td.right {
+  background: color-mix(in srgb, var(--success-text) calc(var(--share) * 55%), transparent);
+}
+.confusion td.wrong {
+  background: color-mix(
+    in srgb,
+    var(--danger-text, var(--warning-text)) calc(var(--share) * 55%),
+    transparent
+  );
+}
+.chart .dot {
+  fill: var(--accent-fill);
+  fill-opacity: 0.55;
+}
+.chart .ideal {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+.explain-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.chip {
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 12px;
+}
+.answer {
+  font-size: 28px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.compare-scores th,
+.compare-scores td {
+  text-align: right;
+}
+.compare-scores th:first-child,
+.compare-scores td:first-child {
+  text-align: left;
+}
+.whatif {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-3);
+}
+.export-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-3);
+}
+.export-grid .card {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+}

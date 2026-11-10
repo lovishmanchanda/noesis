@@ -348,4 +348,76 @@ export const R07: Rule = {
   },
 };
 
-export const RUN_RULES: Rule[] = [R01, R03, R05, R06, R07, R09];
+export const R10: Rule = {
+  id: 'R10_class_missed',
+  group: 'R',
+  stage: 'compare',
+  severity: 'warn',
+  priority: 70,
+  appliesTo: ['classification'],
+  uses: 'none',
+  evaluate(ctx) {
+    const { recall, minRows } = ctx.thresholds.R10;
+    return currentRuns(ctx).flatMap(({ run, node }) => {
+      const missed = Object.entries(run.classRecall ?? {})
+        .filter(([, c]) => c.support >= minRows && c.recall < recall)
+        .sort((a, b) => a[1].recall - b[1].recall)[0];
+      if (!missed) return [];
+      const [name, c] = missed;
+      const specs = paramSpecs('model', algorithmOf(node), ctx.task);
+      const actions: SuggestionAction[] =
+        specs['class_weight'] && currentSetting(node, ctx, 'class_weight') !== 'balanced'
+          ? [
+              {
+                label: 'Give rare classes more weight',
+                patch: [
+                  { op: 'setParam', node: node.id, param: 'class_weight', value: 'balanced' },
+                ],
+              },
+            ]
+          : [];
+      return [
+        suggest(R10, {
+          target: { kind: 'run', name: run.id },
+          message: `The model finds only ${Math.round(c.recall * 100)}% of the rows of class "${name}".`,
+          why: 'A model can score well overall and still miss a small class almost completely. Check how many rows each class has, and give the rare classes more weight so mistakes on them count for more.',
+          evidence: { class: name, recall: c.recall, rows: c.support, share: c.share },
+          actions,
+          buckets: `${name}:${Math.floor(c.recall * 10) / 10}`,
+        }),
+      ];
+    });
+  },
+};
+
+export const R11: Rule = {
+  id: 'R11_test_gap',
+  group: 'R',
+  stage: 'test',
+  severity: 'info',
+  priority: 65,
+  appliesTo: ['regression', 'classification'],
+  uses: 'none',
+  evaluate(ctx) {
+    if (!ctx.testUsed) return [];
+    return currentRuns(ctx).flatMap(({ run }) => {
+      const { testScore: t, validationScore: v } = run;
+      if (t == null || v === null) return [];
+      const worse = run.higherIsBetter
+        ? (v - t) / Math.max(Math.abs(v), eps)
+        : (t - v) / Math.max(Math.abs(v), eps);
+      if (worse <= ctx.thresholds.R11.gap) return [];
+      return [
+        suggest(R11, {
+          target: { kind: 'run', name: run.id },
+          message: `The test score (${t.toFixed(3)}) is clearly worse than the validation score (${v.toFixed(3)}).`,
+          why: 'Two things cause this. The test rows may be few, so the score swings (the range under the score shows how much). Or something helped the model on the validation rows that is missing in new data, such as a column that gives the answer away; the Explain screen shows what the model relies on. Tuning the model now would use the test rows to choose it and make the score untrustworthy, so no change is offered.',
+          evidence: { test: t, validation: v, gap: worse },
+          buckets: String(Math.floor(worse * 10) / 10),
+        }),
+      ];
+    });
+  },
+};
+
+export const RUN_RULES: Rule[] = [R01, R03, R05, R06, R07, R09, R10, R11];

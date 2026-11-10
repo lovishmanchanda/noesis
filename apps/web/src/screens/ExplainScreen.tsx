@@ -1,0 +1,325 @@
+import type { Explanation } from '@noesis/engine-client';
+import { useEffect, useState } from 'react';
+import { ConfusionMatrix } from '../components/finish/ConfusionMatrix';
+import { Scatter } from '../components/finish/Scatter';
+import { Bars } from '../components/train/Bars';
+import { Notice, count } from '../components/ui';
+import { useCandidate } from '../finish/candidate';
+import { ensureModel, useFinish } from '../finish/model';
+import { formatScore } from '../runs/metrics';
+import { getEngine } from '../state/engine';
+import { useProject } from '../state/project';
+
+/** Explanations are kept for this visit, so coming back to the screen is instant. */
+const explanations = new Map<string, Explanation>();
+
+const shown = (v: unknown): string =>
+  typeof v === 'number' ? (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2)) : String(v);
+
+function WhatIf({ runId }: { runId: string }) {
+  const project = useProject();
+  const profile = project.dataset?.profile;
+  const columns = (profile?.columns ?? []).filter(
+    (c) =>
+      (project.roles[c.name] ?? 'feature') === 'feature' &&
+      !project.tidy.dropColumns.includes(c.name),
+  );
+  const start = (): Record<string, string> =>
+    Object.fromEntries(
+      columns.map((c) => [
+        c.name,
+        c.dtype === 'int' || c.dtype === 'float'
+          ? String(Math.round((c.median ?? c.mean ?? 0) * 100) / 100)
+          : (c.top?.[0]?.value ?? ''),
+      ]),
+    );
+  const [values, setValues] = useState<Record<string, string>>(start);
+  const [answer, setAnswer] = useState<{
+    prediction: number | string;
+    scores: Record<string, number>;
+  } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const ask = async (): Promise<void> => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      const payload = Object.fromEntries(
+        columns.map((c) => {
+          const v = values[c.name] ?? '';
+          if (v.trim() === '') return [c.name, null];
+          if (c.dtype === 'bool') return [c.name, v === 'true'];
+          return [c.name, v];
+        }),
+      );
+      setAnswer(await getEngine().predictRow(runId, payload));
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : 'The prediction failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="card stack" aria-label="What if">
+      <h2>What if…</h2>
+      <p className="muted">
+        Change the values and see what the model would say. Leave a box empty to say the value is
+        unknown.
+      </p>
+      <div className="whatif">
+        {columns.map((c) => (
+          <label key={c.name} className="field">
+            <span className="field-label">{c.name}</span>
+            {c.dtype === 'category' && (c.top?.length ?? 0) > 0 ? (
+              <select
+                value={values[c.name] ?? ''}
+                onChange={(e) => setValues({ ...values, [c.name]: e.target.value })}
+              >
+                {c.top?.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.value}
+                  </option>
+                ))}
+              </select>
+            ) : c.dtype === 'bool' ? (
+              <select
+                value={values[c.name] ?? ''}
+                onChange={(e) => setValues({ ...values, [c.name]: e.target.value })}
+              >
+                <option value="true">yes</option>
+                <option value="false">no</option>
+              </select>
+            ) : (
+              <input
+                type={c.dtype === 'int' || c.dtype === 'float' ? 'number' : 'text'}
+                step="any"
+                value={values[c.name] ?? ''}
+                onChange={(e) => setValues({ ...values, [c.name]: e.target.value })}
+              />
+            )}
+          </label>
+        ))}
+      </div>
+      <div className="row wrap">
+        <button type="button" className="primary" onClick={() => void ask()} disabled={busy}>
+          {busy ? 'Working…' : 'Predict'}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setValues(start());
+            setAnswer(null);
+          }}
+        >
+          Reset
+        </button>
+      </div>
+      {problem && <Notice kind="error">{problem}</Notice>}
+      {answer && (
+        <div aria-live="polite">
+          <div className="answer">{shown(answer.prediction)}</div>
+          {Object.keys(answer.scores).length > 0 && (
+            <div className="chips">
+              {Object.entries(answer.scores).map(([k, v]) => (
+                <span className="chip" key={k}>
+                  {k.replace('probability_', 'chance of ').replace('score_', 'score for ')}{' '}
+                  {k.startsWith('probability') ? `${Math.round(v * 100)}%` : v.toFixed(2)}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function ExplainScreen() {
+  const run = useCandidate();
+  const preparing = useFinish((s) => s.preparing);
+  const [explanation, setExplanation] = useState<Explanation | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!run) return;
+    const cached = explanations.get(run.runId);
+    if (cached) {
+      setExplanation(cached);
+      return;
+    }
+    let live = true;
+    setExplanation(null);
+    setProblem(null);
+    void (async () => {
+      try {
+        await ensureModel(run);
+        const result = await getEngine().explain(run.runId);
+        explanations.set(run.runId, result);
+        if (live) setExplanation(result);
+      } catch (e) {
+        if (live) setProblem(e instanceof Error ? e.message : 'The explanation could not be made.');
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [run]);
+
+  if (!run) return <Notice kind="info">Choose a run on the Compare screen first.</Notice>;
+  if (problem) return <Notice kind="error">{problem}</Notice>;
+  if (!explanation)
+    return (
+      <p className="muted" role="status">
+        {preparing === run.runId
+          ? 'Training the model again from its saved settings (it was cleared when the page was reloaded)…'
+          : 'Working out what the model relies on…'}
+      </p>
+    );
+
+  const where =
+    explanation.partition === 'validation'
+      ? `${count(explanation.rows)} validation rows`
+      : `${count(explanation.rows)} training rows (the split kept no validation rows)`;
+
+  return (
+    <div className="stack">
+      <Notice kind="info">
+        Everything here is measured on <strong>{where}</strong>: rows the model did not learn from.
+        The final test rows stay sealed.
+      </Notice>
+
+      <div className="explain-grid">
+        <section className="card stack" aria-label="What the model relies on">
+          <h2>What the model relies on</h2>
+          <p className="muted">
+            Each bar shows how much the score gets worse when that column&apos;s values are
+            shuffled. A column near the top matters most. If one column dominates, ask whether it
+            could be giving the answer away.
+          </p>
+          <Bars
+            label="Importance of each column"
+            signed={false}
+            limit={12}
+            items={explanation.importance.map((i) => ({ feature: i.feature, value: i.importance }))}
+          />
+        </section>
+
+        {explanation.confusion && (
+          <section className="card stack" aria-label="Right and wrong calls">
+            <h2>Right and wrong calls</h2>
+            <p className="muted">
+              Each row is the true class. The shaded green cell is the share called right; the other
+              cells show what it was mistaken for. {formatScore(1 - (explanation.errorRate ?? 0))}{' '}
+              of rows were called correctly.
+            </p>
+            <ConfusionMatrix
+              classes={explanation.confusion.classes}
+              matrix={explanation.confusion.matrix}
+            />
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Class</th>
+                    <th>Rows</th>
+                    <th title="Of the rows it called this class, the share that were">Precision</th>
+                    <th title="Of the rows that really are this class, the share it found">
+                      Recall
+                    </th>
+                    <th>F1</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {explanation.confusion.perClass.map((c) => (
+                    <tr key={c.class}>
+                      <td>{c.class}</td>
+                      <td>{count(c.support)}</td>
+                      <td>{formatScore(c.precision)}</td>
+                      <td className={c.recall < 0.2 ? 'strong' : ''}>{formatScore(c.recall)}</td>
+                      <td>{formatScore(c.f1)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {explanation.residuals && (
+          <section className="card stack" aria-label="Predicted against actual">
+            <h2>Predicted against actual</h2>
+            <p className="muted">
+              Points near the line are close calls. On average the answer is off by{' '}
+              <strong>{shown(explanation.residuals.meanAbsoluteError)}</strong>, and for 9 rows in
+              10 by less than <strong>{shown(explanation.residuals.p90AbsoluteError)}</strong>.
+              {Math.abs(explanation.residuals.meanError) >
+                explanation.residuals.meanAbsoluteError * 0.3 &&
+                ` It tends to ${explanation.residuals.meanError > 0 ? 'guess too high' : 'guess too low'} (by ${shown(Math.abs(explanation.residuals.meanError))} on average).`}
+            </p>
+            <Scatter
+              actual={explanation.residuals.actual}
+              predicted={explanation.residuals.predicted}
+              label="Predicted values against actual values"
+            />
+          </section>
+        )}
+      </div>
+
+      <section className="card stack" aria-label="Where it fails">
+        <h2>Where it fails</h2>
+        <p className="muted">
+          {explanation.task === 'classification'
+            ? 'The wrong calls it was most sure about.'
+            : 'The rows with the biggest mistakes.'}{' '}
+          Values are as the model sees them, after filling and scaling.
+        </p>
+        {explanation.worst.length === 0 ? (
+          <p className="muted">No wrong calls at all on these rows.</p>
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Row</th>
+                  <th>Actual</th>
+                  <th>Predicted</th>
+                  <th>{explanation.task === 'classification' ? 'Sure' : 'Off by'}</th>
+                  <th>Main columns</th>
+                </tr>
+              </thead>
+              <tbody>
+                {explanation.worst.map((w) => (
+                  <tr key={w.position}>
+                    <td>{w.position + 1}</td>
+                    <td>{shown(w.actual)}</td>
+                    <td>{shown(w.predicted)}</td>
+                    <td>
+                      {w.error !== undefined
+                        ? shown(w.error)
+                        : w.confidence !== undefined
+                          ? `${Math.round(w.confidence * 100)}%`
+                          : ''}
+                    </td>
+                    <td>
+                      <span className="chips">
+                        {Object.entries(w.values).map(([k, v]) => (
+                          <span className="chip mono" key={k}>
+                            {k} {shown(v)}
+                          </span>
+                        ))}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <WhatIf runId={run.runId} />
+    </div>
+  );
+}

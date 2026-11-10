@@ -526,6 +526,69 @@ const CASES: Case[] = [
     ctx: { ...regression([num('a')], { model: 'random_forest' }), runs: [run()], testUsed: true },
     count: 0,
   },
+  // R10 and R11: after the models are compared, and after the final test
+  {
+    rule: 'R10',
+    label: 'one class found less than 20% of the time',
+    ctx: {
+      ...classification([num('a')], { model: 'random_forest' }),
+      runs: [
+        run({
+          metric: 'f1',
+          higherIsBetter: true,
+          classRecall: {
+            a: { recall: 0.95, support: 400, share: 0.9 },
+            b: { recall: 0.1, support: 40, share: 0.1 },
+          },
+        }),
+      ],
+    },
+    count: 1,
+  },
+  {
+    rule: 'R10',
+    label: 'a recall of exactly 20% is the boundary',
+    ctx: {
+      ...classification([num('a')], { model: 'random_forest' }),
+      runs: [run({ classRecall: { a: { recall: 0.2, support: 40, share: 0.5 } } })],
+    },
+    count: 0,
+  },
+  {
+    rule: 'R10',
+    label: 'a class with only a few rows is too small to judge',
+    ctx: {
+      ...classification([num('a')], { model: 'random_forest' }),
+      runs: [run({ classRecall: { a: { recall: 0, support: 3, share: 0.01 } } })],
+    },
+    count: 0,
+  },
+  {
+    rule: 'R11',
+    label: 'test 1.5 against validation 1.0 (lower is better), after the test',
+    ctx: {
+      ...regression([num('a')], { model: 'random_forest' }),
+      runs: [run({ testScore: 1.5 })],
+      testUsed: true,
+    },
+    count: 1,
+  },
+  {
+    rule: 'R11',
+    label: 'a gap just under 10% stays quiet',
+    ctx: {
+      ...regression([num('a')], { model: 'random_forest' }),
+      runs: [run({ testScore: 1.09 })],
+      testUsed: true,
+    },
+    count: 0,
+  },
+  {
+    rule: 'R11',
+    label: 'the test has not been run',
+    ctx: { ...regression([num('a')], { model: 'random_forest' }), runs: [run({ testScore: 1.5 })] },
+    count: 0,
+  },
   // M09 and M10: the browser engine is slow for some jobs
   {
     rule: 'M09',
@@ -740,6 +803,8 @@ describe('rules: fires, does not fire, boundary', () => {
       'R01',
       'R03',
       'R09',
+      'R10',
+      'R11',
     ];
     for (const id of ids) {
       const mine = CASES.filter((c) => c.rule === id);

@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import type { ScreenId } from '../screens';
 import { DataScreen } from './DataScreen';
+import { ExplainScreen } from './ExplainScreen';
+import { ExportScreen } from './ExportScreen';
 import { ExploreScreen } from './ExploreScreen';
 import { FeaturesScreen } from './FeaturesScreen';
 import { MissingScreen } from './MissingScreen';
@@ -11,6 +13,7 @@ import { ProjectScreen } from './ProjectScreen';
 import { SplitScreen } from './SplitScreen';
 import type { SampleInfo } from './Startup';
 import { TargetScreen } from './TargetScreen';
+import { TestScreen } from './TestScreen';
 import { TidyScreen } from './TidyScreen';
 
 export function renderScreen(
@@ -41,6 +44,12 @@ export function renderScreen(
       return <TrainScreen />;
     case 'compare':
       return <CompareScreen />;
+    case 'explain':
+      return <ExplainScreen />;
+    case 'test':
+      return <TestScreen />;
+    case 'export':
+      return <ExportScreen />;
     default:
       return <p className="muted">This screen arrives in a later version.</p>;
   }
