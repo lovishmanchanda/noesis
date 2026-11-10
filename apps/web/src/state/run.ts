@@ -1,6 +1,7 @@
 import { datasetKey, nodeHashes, nodeStatuses, type NodeStatus } from '@noesis/schema';
 import { create } from 'zustand';
 import { buildEarlyPipeline, buildTrainingPipeline } from '../pipeline/build';
+import { saveCache, restoreCache } from './cache';
 import { getEngine } from './engine';
 import { useProject } from './project';
 
@@ -41,9 +42,11 @@ async function runOnce(): Promise<void> {
   if (issues.length > 0)
     throw new Error(issues[0]?.message ?? 'The choices do not make a valid pipeline');
   const hashes = await nodeHashes(pipeline, await getDataKey());
+  await restoreCache(hashes);
   const result = await getEngine().runEarly(JSON.stringify(pipeline), hashes);
   useProject.setState({ splitResult: result });
   useRun.setState({ hashes });
+  void saveCache();
 }
 
 /**

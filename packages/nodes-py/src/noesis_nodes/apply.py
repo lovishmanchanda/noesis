@@ -18,6 +18,7 @@ from .registry import resolve_params
 
 #: Steps that clean or reshape the training data and must not touch rows to be predicted.
 TRAINING_ONLY = {"load_csv", "drop_duplicates", "filter_rows", "split"}
+LEARNED = {"impute", "handle_outliers", "encode", "scale", "select_features", "reduce_dimensions", "derive_feature"}
 AFTER_PREPARATION = {"model", "tune", "validate", "stability_check", "test", "export_model"}
 
 
@@ -53,6 +54,8 @@ def prepare_new(pipeline: dict, fitted: dict[str, Any], frame: pd.DataFrame) -> 
             frame = frame.drop(columns=[c for c in resolve_params(node)["columns"] if c in frame.columns])
         elif node["id"] in fitted:
             frame = fitted[node["id"]].transform(frame, "predict")
+        elif node["type"] in LEARNED:
+            raise ValueError("E_RUN_NOT_LOADED: what a preparation step learned is missing for this run. Train it again")
     return frame
 
 

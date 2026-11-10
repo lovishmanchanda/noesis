@@ -9,6 +9,7 @@ import {
   type RunRecord,
 } from '../runs/records';
 import { saveRun, useRuns } from '../runs/store';
+import { restoreCache, saveCache } from '../state/cache';
 import { getEngine } from '../state/engine';
 import { useProject } from '../state/project';
 import { getDataKey } from '../state/run';
@@ -87,6 +88,7 @@ export async function startTraining(label?: string): Promise<RunRecord> {
   await saveRun(started);
   let outcome;
   try {
+    await restoreCache(hashes);
     outcome = await getEngine().train(
       { pipeline: JSON.stringify(pipeline), hashes, runId, viz },
       pushEvents,
@@ -105,6 +107,7 @@ export async function startTraining(label?: string): Promise<RunRecord> {
             },
           };
   }
+  void saveCache();
   finishRun(outcome);
   const done = finishedRecord(started, outcome, useTraining.getState().events.length);
   await saveRun(done, decimateEvents(useTraining.getState().events));

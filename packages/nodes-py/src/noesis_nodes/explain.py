@@ -123,8 +123,8 @@ def explain(model: Any, data: Data, ctx: Ctx, cancelled: Callable[[], bool] = la
     truth = frame[ctx.target]
     predicted = model.predict(frame)
     out: dict[str, Any] = {"partition": partition, "rows": len(frame), "task": model.task, "importance": importance(model, frame, ctx, cancelled)}
-    top = [r["feature"] for r in out["importance"][:6]]
-    shown = [c for g in top for c in feature_groups(model.columns).get(g, [])][:8]
+    top = [r["feature"] for r in out["importance"][:4]]
+    shown = [c for g in top for c in feature_groups(model.columns).get(g, [])][:6]
 
     if model.task == "classification":
         out["confusion"] = _confusion(model, truth, predicted)

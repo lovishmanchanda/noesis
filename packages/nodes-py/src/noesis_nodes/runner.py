@@ -139,6 +139,11 @@ def run_pipeline(
                 outputs[node_id], fitted = hit
                 if fitted is not None:
                     ctx.fitted[node_id] = fitted
+                # Earlier steps were not run, but a model needs what they learned to prepare new rows.
+                learned = use_cache.chain(key)
+                for other, other_hash in hashes.items():
+                    if other_hash in learned and other not in ctx.fitted:
+                        ctx.fitted[other] = learned[other_hash]
                 reused.append(node_id)
                 lineage[node_id] = None
                 ctx.emit("node_finished", {"node": node_id, "durationMs": 0, "cacheHit": True})
@@ -159,7 +164,8 @@ def run_pipeline(
             ctx.current_model = node_id if node["type"] == "model" else lineage.get(upstream)
             outputs[node_id] = function(outputs[upstream], params, ctx, node_id)
             if cacheable and node["type"] not in MODEL_STEPS:
-                use_cache.put(key, outputs[node_id], ctx.fitted.get(node_id))
+                chain = {hashes[n]: f for n, f in ctx.fitted.items() if n in hashes}
+                use_cache.put(key, outputs[node_id], ctx.fitted.get(node_id), chain)
         executed.append(node_id)
         lineage[node_id] = node_id if node["type"] == "model" else (lineage.get(node["inputs"][0]) if node.get("inputs") else None)
         timings[node_id] = round((time.perf_counter() - started) * 1000, 1)

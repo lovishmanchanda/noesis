@@ -149,3 +149,39 @@ def test_the_engine_still_starts_without_scikit_learn():
     code = "import sys; sys.path.insert(0, 'src'); import noesis_nodes.session; print(any(m.split('.')[0] in ('sklearn', 'xgboost') for m in sys.modules))"
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=str(__import__("pathlib").Path(__file__).resolve().parents[1]))
     assert done.stdout.strip() == "False", done.stderr
+
+
+def test_a_model_trained_on_cached_steps_can_still_prepare_new_rows(housing):
+    """When the steps before the model are loaded from the cache, what they learned must come along."""
+    session.reset()
+    data = housing.to_csv(index=False).encode()
+    session.open_csv(data)
+    steps = [ORDERED, *PREP, ("model", {"algorithm": "linear_regression"}), ("validate", {"method": "holdout"})]
+    early = make_pipeline(steps[:4])
+    session.run_early(json.dumps(early), json.dumps(hashes_of(early)))
+    full = make_pipeline(steps)
+    outcome = json.loads(session.run_train(json.dumps(full), json.dumps(hashes_of(full)), "r1", "off", lambda _: None))
+    assert outcome["ran"]["reused"] == ["n4"], "the last preparation step should have come from the cache"
+    new = housing.tail(10)
+    held = session._runs["r1"]
+    expected = held["model"].predict(held["data"].parts["test"].tail(10))
+    got = json.loads(session.predict_csv("r1", new.to_csv(index=False).encode()))
+    assert [r["prediction"] for r in got["preview"]] == pytest.approx(list(expected))
+
+
+def test_the_learned_steps_survive_saving_and_restoring_the_cache(housing):
+    session.reset()
+    data = housing.to_csv(index=False).encode()
+    session.open_csv(data)
+    steps = [ORDERED, *PREP, ("model", {"algorithm": "ridge"}), ("validate", {"method": "holdout"})]
+    early = make_pipeline(steps[:4])
+    session.run_early(json.dumps(early), json.dumps(hashes_of(early)))
+    saved = {k: session.cache_export(k) for k in json.loads(session.cache_keys())}
+    session.reset()
+    session.open_csv(data)
+    for k, v in saved.items():
+        assert session.cache_import(k, v)
+    full = make_pipeline(steps)
+    outcome = json.loads(session.run_train(json.dumps(full), json.dumps(hashes_of(full)), "r2", "off", lambda _: None))
+    assert outcome["ran"]["reused"] == ["n4"]
+    assert json.loads(session.predict_row("r2", json.dumps(housing.iloc[0].to_dict())))["prediction"] > 0
