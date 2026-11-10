@@ -299,14 +299,22 @@ def reduce_dimensions(data: Data, p: dict[str, Any], ctx: Ctx, node_id: str) -> 
     return _learned(data, "reduce_dimensions", node_id, ctx, Reducer(p, ctx))
 
 
-def derive_feature(data: Data, p: dict[str, Any], ctx: Ctx, node_id: str) -> Data:
-    kind, name, sources = p["kind"], p["newName"], p["sourceColumns"]
-    edges: np.ndarray | None = None
-    if kind == "bin":  # the bin edges come from the training rows, so this kind needs the split first
-        column = data.fit_frame("derive_feature (bin)")[sources[0]]
-        edges = np.linspace(column.min(), column.max(), p["bins"] + 1)[1:-1]
+class Deriver(_Picklable):
+    """Builds one new column. The bin edges are the only thing it learns, from the training rows."""
 
-    def build(_: str, frame: pd.DataFrame) -> pd.DataFrame:
+    def __init__(self, p: dict[str, Any]):
+        self.p = p
+        self.edges: np.ndarray | None = None
+
+    def fit(self, train: pd.DataFrame) -> "Deriver":
+        if self.p["kind"] == "bin":
+            column = train[self.p["sourceColumns"][0]]
+            self.edges = np.linspace(column.min(), column.max(), self.p["bins"] + 1)[1:-1]
+        return self
+
+    def transform(self, frame: pd.DataFrame, part: str) -> pd.DataFrame:
+        p = self.p
+        kind, name, sources = p["kind"], p["newName"], p["sourceColumns"]
         missing = [s for s in sources if s not in frame.columns]
         if missing:
             raise KeyError(f"derive_feature: no such column {', '.join(repr(m) for m in missing)}")
@@ -325,7 +333,13 @@ def derive_feature(data: Data, p: dict[str, Any], ctx: Ctx, node_id: str) -> Dat
         elif kind == "polynomial":
             value = a ** p["degree"]
         else:
-            value = pd.Series(np.digitize(a, edges), index=a.index).where(a.notna())
+            value = pd.Series(np.digitize(a, self.edges), index=a.index).where(a.notna())
         return frame.assign(**{name: value.astype("float64")})
 
-    return data.map(build)
+
+def derive_feature(data: Data, p: dict[str, Any], ctx: Ctx, node_id: str) -> Data:
+    deriver = Deriver(p)
+    if p["kind"] == "bin":  # the bin edges come from the training rows, so this kind needs the split first
+        deriver.fit(data.fit_frame("derive_feature (bin)"))
+    ctx.fitted[node_id] = deriver
+    return data.map(lambda part, frame: deriver.transform(frame, part))

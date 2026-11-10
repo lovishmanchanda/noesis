@@ -227,6 +227,7 @@ def fit_boosting(est: Any, x: pd.DataFrame, y: Any, vx: pd.DataFrame | None, vy:
     ctx.emit("model_structure", {"node": node, "algorithm": "gradient_boosting", "totalRounds": int(p["n_estimators"]), "features": x.shape[1]})
     eval_set = [(x, y)] + ([(vx, vy)] if have_val else [])
     est.fit(x, y, eval_set=eval_set, verbose=False)
+    est.set_params(callbacks=None)  # the callback is only for this run and cannot be saved with the model
     ctx.check_cancel()  # a stop requested in the last round still ends the run as cancelled
     if ctx.cancelled():
         raise Cancelled()

@@ -1,0 +1,180 @@
+"""What a trained model does and where it fails, computed on rows it did not learn from.
+
+Everything here reads the validation rows (or the training rows when the split kept no validation
+rows, and says so). The test rows are not read here: they belong to the final test only.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Callable
+
+import numpy as np
+import pandas as pd
+from sklearn import metrics as skm
+
+from .context import Ctx, Data
+
+MAX_ROWS = 1500  # rows used for the importance estimate: enough for a stable ranking, quick to run
+REPEATS = 3
+SCATTER_POINTS = 400
+WORST_ROWS = 10
+PREDICTION_METRICS = {"rmse", "mae", "r2", "mape", "accuracy", "f1", "precision", "recall"}
+
+
+def _rows(data: Data) -> tuple[str, pd.DataFrame]:
+    validation = data.parts.get("validation")
+    if validation is not None and len(validation) > 0:
+        return "validation", validation
+    return "train", data.parts["train"]
+
+
+def _primary(task: str) -> str:
+    return "accuracy" if task == "classification" else "r2"
+
+
+def _score(task: str, name: str, y_true: Any, y_pred: Any, classes: Any = None) -> float:
+    if task == "classification":
+        binary = classes is not None and len(classes) == 2
+        extra = {"pos_label": classes[1]} if binary else {}
+        average = "binary" if binary else "macro"
+        if name == "accuracy":
+            return float(skm.accuracy_score(y_true, y_pred))
+        fn = {"f1": skm.f1_score, "precision": skm.precision_score, "recall": skm.recall_score}[name]
+        return float(fn(y_true, y_pred, average=average, zero_division=0, **extra))
+    return float(
+        {"rmse": lambda: np.sqrt(skm.mean_squared_error(y_true, y_pred)), "mae": lambda: skm.mean_absolute_error(y_true, y_pred),
+         "r2": lambda: skm.r2_score(y_true, y_pred), "mape": lambda: skm.mean_absolute_percentage_error(y_true, y_pred)}[name]()
+    )
+
+
+def feature_groups(columns: list[str]) -> dict[str, list[str]]:
+    """The columns the model sees, grouped by the column they came from (one-hot columns together)."""
+    groups: dict[str, list[str]] = {}
+    for name in columns:
+        groups.setdefault(name.split("=", 1)[0], []).append(name)
+    return groups
+
+
+def importance(model: Any, frame: pd.DataFrame, ctx: Ctx, cancelled: Callable[[], bool]) -> list[dict[str, Any]]:
+    """How much the score drops when one feature's values are shuffled (permutation importance)."""
+    rng = np.random.default_rng(ctx.seed)
+    sample = frame.sample(n=min(len(frame), MAX_ROWS), random_state=ctx.seed) if len(frame) > MAX_ROWS else frame
+    sample = sample.reset_index(drop=True)
+    name = _primary(model.task)
+    classes = model.classes
+    truth = sample[ctx.target]
+    base = _score(model.task, name, truth, model.predict(sample), classes)
+    out = []
+    for group, columns in feature_groups(model.columns).items():
+        if cancelled():
+            break
+        drops = []
+        for _ in range(REPEATS):
+            shuffled = sample.copy()
+            order = rng.permutation(len(sample))
+            shuffled[columns] = sample[columns].to_numpy()[order]
+            drops.append(base - _score(model.task, name, truth, model.predict(shuffled), classes))
+        out.append({"feature": group, "importance": float(np.mean(drops)), "spread": float(np.std(drops))})
+    out.sort(key=lambda r: r["importance"], reverse=True)
+    return out
+
+
+def _confusion(model: Any, truth: pd.Series, predicted: np.ndarray) -> dict[str, Any]:
+    classes = [c.item() if hasattr(c, "item") else c for c in model.classes]
+    matrix = skm.confusion_matrix(truth, predicted, labels=model.classes)
+    precision, recall, f1, support = skm.precision_recall_fscore_support(truth, predicted, labels=model.classes, zero_division=0)
+    return {
+        "classes": [str(c) for c in classes],
+        "matrix": matrix.tolist(),
+        "perClass": [
+            {"class": str(c), "precision": float(precision[i]), "recall": float(recall[i]), "f1": float(f1[i]), "support": int(support[i])}
+            for i, c in enumerate(classes)
+        ],
+    }
+
+
+def class_recall(model: Any, frame: pd.DataFrame, ctx: Ctx) -> dict[str, dict[str, float]] | None:
+    """Recall and share of each class on the given rows; None unless this is a classifier."""
+    if model.task != "classification" or model.classes is None or len(frame) == 0:
+        return None
+    detail = _confusion(model, frame[ctx.target], model.predict(frame))["perClass"]
+    return {d["class"]: {"recall": d["recall"], "support": d["support"], "share": d["support"] / len(frame)} for d in detail}
+
+
+def _worst_classification(model: Any, frame: pd.DataFrame, truth: pd.Series, predicted: np.ndarray) -> list[tuple[int, float]]:
+    wrong = np.flatnonzero(truth.to_numpy() != predicted)
+    scores = model.scores(frame)
+    if scores is not None and scores.ndim == 2:
+        confidence = scores.max(axis=1)
+        wrong = wrong[np.argsort(-confidence[wrong])]
+        return [(int(i), float(confidence[i])) for i in wrong[:WORST_ROWS]]
+    return [(int(i), 1.0) for i in wrong[:WORST_ROWS]]
+
+
+def explain(model: Any, data: Data, ctx: Ctx, cancelled: Callable[[], bool] = lambda: False) -> dict[str, Any]:
+    """Importance, errors and the worst-predicted rows of a model, on rows it did not train on."""
+    partition, frame = _rows(data)
+    frame = frame.reset_index(drop=True)
+    if len(frame) == 0:
+        raise ValueError("E_INVALID_PARAM: there are no rows to explain with")
+    truth = frame[ctx.target]
+    predicted = model.predict(frame)
+    out: dict[str, Any] = {"partition": partition, "rows": len(frame), "task": model.task, "importance": importance(model, frame, ctx, cancelled)}
+    top = [r["feature"] for r in out["importance"][:6]]
+    shown = [c for g in top for c in feature_groups(model.columns).get(g, [])][:8]
+
+    if model.task == "classification":
+        out["confusion"] = _confusion(model, truth, predicted)
+        indices = _worst_classification(model, frame, truth, predicted)
+        out["worst"] = [
+            {"position": i, "actual": str(truth.iloc[i]), "predicted": str(predicted[i]), "confidence": c,
+             "values": {k: _plain(frame[k].iloc[i]) for k in shown}}
+            for i, c in indices
+        ]
+        out["errorRate"] = float(np.mean(truth.to_numpy() != predicted))
+    else:
+        error = predicted - truth.to_numpy()
+        order = np.argsort(-np.abs(error))[:WORST_ROWS]
+        rng = np.random.default_rng(ctx.seed)
+        pick = np.sort(rng.choice(len(frame), size=min(len(frame), SCATTER_POINTS), replace=False))
+        out["residuals"] = {
+            "actual": [float(v) for v in truth.to_numpy()[pick]],
+            "predicted": [float(v) for v in np.asarray(predicted)[pick]],
+            "meanError": float(np.mean(error)),
+            "meanAbsoluteError": float(np.mean(np.abs(error))),
+            "p90AbsoluteError": float(np.percentile(np.abs(error), 90)),
+        }
+        out["worst"] = [
+            {"position": int(i), "actual": float(truth.iloc[i]), "predicted": float(predicted[i]), "error": float(error[i]),
+             "values": {k: _plain(frame[k].iloc[i]) for k in shown}}
+            for i in order
+        ]
+    return out
+
+
+def _plain(value: Any) -> Any:
+    if isinstance(value, (np.floating, float)):
+        return None if not np.isfinite(value) else round(float(value), 4)
+    if isinstance(value, np.integer):
+        return int(value)
+    return value if isinstance(value, (int, str, bool)) or value is None else str(value)
+
+
+def interval(model: Any, frame: pd.DataFrame, ctx: Ctx, metric: str, resamples: int = 300) -> list[float] | None:
+    """A 95% range for a score, from resampling the rows. It shows how much a small set can swing."""
+    if metric not in PREDICTION_METRICS or len(frame) < 10:
+        return None
+    frame = frame.reset_index(drop=True)
+    truth = frame[ctx.target].to_numpy()
+    predicted = np.asarray(model.predict(frame))
+    rng = np.random.default_rng(ctx.seed)
+    scores = []
+    for _ in range(resamples):
+        pick = rng.integers(0, len(frame), len(frame))
+        try:
+            scores.append(_score(model.task, metric, truth[pick], predicted[pick], model.classes))
+        except ValueError:
+            continue
+    if len(scores) < resamples // 2:
+        return None
+    return [float(np.percentile(scores, 2.5)), float(np.percentile(scores, 97.5))]

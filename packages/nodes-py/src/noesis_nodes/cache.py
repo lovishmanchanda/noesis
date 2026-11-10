@@ -117,6 +117,29 @@ class NodeCache:
         fitted = None if entry.fitted is None else pickle.loads(zlib.decompress(entry.fitted))
         return data, fitted
 
+    def keys(self) -> list[str]:
+        return list(self._items)
+
+    def export(self, key: str) -> bytes | None:
+        """One entry as bytes, for saving between visits. The frames are already compressed."""
+        entry = self._items.get(key)
+        return None if entry is None else pickle.dumps((entry.frames, entry.fitted), protocol=pickle.HIGHEST_PROTOCOL)
+
+    def load(self, key: str, blob: bytes) -> bool:
+        """Puts back an entry made by `export`. Returns False when it does not fit the budget or is unreadable."""
+        try:
+            frames, fitted = pickle.loads(blob)
+            size = sum(len(b) for b in frames.values()) + (len(fitted) if fitted else 0)
+        except Exception:  # noqa: BLE001 - a damaged saved entry is simply not used
+            return False
+        if size > self.budget_bytes:
+            return False
+        self.discard(key)
+        self._items[key] = _Entry(frames, fitted, size)
+        self.stats.bytes += size
+        self.stats.entries = len(self._items)
+        return True
+
     def discard(self, key: str) -> None:
         entry = self._items.pop(key, None)
         if entry is not None:

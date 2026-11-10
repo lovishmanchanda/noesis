@@ -1,0 +1,86 @@
+"""The generated script must give the same scores as the engine, on the same file."""
+
+import json
+import subprocess
+import sys
+
+import pytest
+from helpers import HOUSING_COLUMNS, make_pipeline
+from noesis_nodes import session
+from noesis_nodes.codegen import to_notebook, to_script
+from test_run_train import hashes_of
+
+CLASSIFY = [dict(c, role="exclude" if c["name"] == "price" else "target" if c["name"] == "expensive" else c["role"]) for c in HOUSING_COLUMNS]
+PREP = [("impute", {"columns": ["age"]}), ("encode", {"columns": ["city"]}), ("scale", {})]
+
+
+def engine_scores(housing, pipeline):
+    session.reset()
+    session.open_csv(housing.to_csv(index=False).encode())
+    outcome = json.loads(session.run_train(json.dumps(pipeline), json.dumps(hashes_of(pipeline)), "r", "off", lambda _: None))
+    session.reset()
+    assert outcome["status"] == "succeeded", outcome
+    return outcome["validation"]
+
+
+def script_scores(tmp_path, housing, pipeline):
+    data = tmp_path / "data.csv"
+    housing.to_csv(data, index=False)
+    code = tmp_path / "run.py"
+    code.write_text(to_script(pipeline))
+    done = subprocess.run([sys.executable, str(code), str(data)], capture_output=True, text=True, cwd=tmp_path)
+    assert done.returncode == 0, done.stderr[-1500:] + "\n" + to_script(pipeline)
+    line = next(l for l in done.stdout.splitlines() if l.startswith("Validation scores"))
+    return json.loads(line[line.index("{"):])
+
+
+CASES = {
+    "forest": ([("split", {})] + PREP + [("model", {"algorithm": "random_forest", "n_estimators": 20, "max_depth": 6}), ("validate", {"method": "holdout"})], "regression", None),
+    "ridge-kfold": ([("split", {})] + PREP + [("model", {"algorithm": "ridge"}), ("validate", {"method": "kfold", "k": 4, "shuffle": True})], "regression", None),
+    "boosting": ([("split", {})] + PREP + [("model", {"algorithm": "gradient_boosting", "n_estimators": 40}), ("validate", {"method": "holdout"})], "regression", None),
+    "mlp": ([("split", {})] + PREP + [("model", {"algorithm": "mlp", "epochs": 30, "hidden_layers": [8]}), ("validate", {"method": "holdout"})], "regression", None),
+    "tree-classifier": ([("split", {"strategy": "stratified"})] + PREP + [("model", {"algorithm": "decision_tree", "max_depth": 4}), ("validate", {"method": "holdout"})], "classification", CLASSIFY),
+    "logistic": ([("split", {"strategy": "stratified"})] + PREP + [("model", {"algorithm": "logistic_regression"}), ("validate", {"method": "stratified_kfold", "k": 3})], "classification", CLASSIFY),
+    "knn-svm-style": ([("split", {})] + PREP + [("model", {"algorithm": "knn", "n_neighbors": 7}), ("validate", {"method": "holdout"})], "regression", None),
+    "data-steps": (
+        [("drop_duplicates", {}), ("filter_rows", {"column": "area", "operator": ">", "value": 40}),
+         ("derive_feature", {"kind": "ratio", "newName": "income_per_room", "sourceColumns": ["income", "rooms"]}),
+         ("split", {"strategy": "random", "ratios": [0.6, 0.2, 0.2]}),
+         ("derive_feature", {"kind": "bin", "newName": "age_bin", "sourceColumns": ["age"], "bins": 4}),
+         ("impute", {"columns": ["age", "income", "rooms", "area", "income_per_room", "age_bin"], "strategy": "median", "addMissingIndicator": True}),
+         ("handle_outliers", {"columns": ["income"], "method": "iqr", "threshold": 1.5, "action": "clip"}),
+         ("encode", {"columns": ["city"], "method": "frequency"}),
+         ("select_features", {"method": "variance"}),
+         ("scale", {"method": "robust"}),
+         ("model", {"algorithm": "linear_regression"}), ("validate", {"method": "holdout"})], "regression", None),
+    "pca-outliers-remove": (
+        [("split", {})] + PREP[:2] + [("handle_outliers", {"columns": ["income"], "method": "zscore", "threshold": 3, "action": "remove"}),
+         ("scale", {}), ("reduce_dimensions", {"n_components": 4}), ("model", {"algorithm": "ridge"}), ("validate", {"method": "holdout"})], "regression", None),
+}
+
+
+@pytest.mark.parametrize("name", list(CASES))
+def test_the_script_gives_the_same_scores_as_the_app(name, housing, tmp_path):
+    steps, task, columns = CASES[name]
+    pipeline = make_pipeline(steps, task=task, columns=columns)
+    if task == "classification":
+        pipeline["task"]["primaryMetric"] = "accuracy"
+    expected = engine_scores(housing, pipeline)
+    got = script_scores(tmp_path, housing, pipeline)
+    for metric, value in expected.items():
+        assert got[metric] == pytest.approx(value, rel=1e-6, abs=1e-9), (metric, got, expected)
+
+
+def test_the_notebook_is_valid_and_has_one_markdown_and_code_cell_per_section():
+    pipeline = make_pipeline([("split", {})] + PREP + [("model", {"algorithm": "ridge"}), ("validate", {"method": "holdout"})])
+    book = json.loads(to_notebook(pipeline))
+    assert book["nbformat"] == 4
+    kinds = [c["cell_type"] for c in book["cells"]]
+    assert kinds[0] == "markdown" and kinds.count("code") == (len(kinds) - 1) // 2
+    compile("\n".join("".join(c["source"]) for c in book["cells"] if c["cell_type"] == "code"), "notebook", "exec")
+
+
+def test_learning_steps_before_the_split_cannot_be_written_out():
+    pipeline = make_pipeline([("scale", {}), ("split", {}), ("model", {"algorithm": "ridge"})])
+    with pytest.raises(ValueError):
+        to_script(pipeline)
