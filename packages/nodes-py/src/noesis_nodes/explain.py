@@ -10,7 +10,6 @@ from typing import Any, Callable
 
 import numpy as np
 import pandas as pd
-from sklearn import metrics as skm
 
 from .context import Ctx, Data
 
@@ -33,6 +32,8 @@ def _primary(task: str) -> str:
 
 
 def _score(task: str, name: str, y_true: Any, y_pred: Any, classes: Any = None) -> float:
+    from sklearn import metrics as skm  # loaded on first use: the engine starts without scikit-learn
+
     if task == "classification":
         binary = classes is not None and len(classes) == 2
         extra = {"pos_label": classes[1]} if binary else {}
@@ -80,6 +81,8 @@ def importance(model: Any, frame: pd.DataFrame, ctx: Ctx, cancelled: Callable[[]
 
 
 def _confusion(model: Any, truth: pd.Series, predicted: np.ndarray) -> dict[str, Any]:
+    from sklearn import metrics as skm
+
     classes = [c.item() if hasattr(c, "item") else c for c in model.classes]
     matrix = skm.confusion_matrix(truth, predicted, labels=model.classes)
     precision, recall, f1, support = skm.precision_recall_fscore_support(truth, predicted, labels=model.classes, zero_division=0)
