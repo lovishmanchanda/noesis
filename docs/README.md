@@ -1,6 +1,6 @@
 # NOESIS: design docs
 
-A browser-based, no-code way to do what people usually do in Jupyter notebooks: load a CSV, clean it, train a model, check it, and export it. The data stays on the user's computer. Suggestions come from explicit rules, not from AI. Status: building. Phases 0 to 4 (foundations, data in, prepare, train, finish) are done; the engine experiment has run on a Mac and a Windows laptop.
+A browser-based, no-code way to do what people usually do in Jupyter notebooks: load a CSV, clean it, train a model, check it, and export it. The data stays on the user's computer. Suggestions come from explicit, readable rules that show their evidence. Status: building. Phases 0 to 4 (foundations, data in, prepare, train, finish) are done; the engine experiment has run on a Mac and a Windows laptop.
 
 ## Reading order
 
@@ -9,7 +9,7 @@ A browser-based, no-code way to do what people usually do in Jupyter notebooks: 
 | 1 | [wizard-screens.md](design/wizard-screens.md) | What the user sees, screen by screen, and what each screen writes | draft |
 | 2 | [pipeline-schema.md](design/pipeline-schema.md) + [pipeline.schema.json](../packages/schema/pipeline.schema.json) | The central file format: a graph of nodes, leakage rules, storage references | draft |
 | 3 | [param-definitions.md](design/param-definitions.md) | Every parameter: type, default, range, when it applies | draft |
-| 4 | [rule-engine.md](design/rule-engine.md) | The "next best step" suggestions (no AI), their format, lifecycle and rule catalogue | draft, thresholds are guesses |
+| 4 | [rule-engine.md](design/rule-engine.md) | The "next best step" suggestions, their format, lifecycle and rule catalogue | draft, thresholds are guesses |
 | 5 | [hashing-and-runs.md](design/hashing-and-runs.md) | Outdated detection, caching, run records, reproducibility | draft |
 | 6 | [training-events.md](design/training-events.md) | The event stream behind the live training visuals | draft, partly tested |
 | 7 | [engine-choice.md](architecture/engine-choice.md) | Why Python in the browser (Pyodide), with an optional local companion | recommendation, tested on one machine |
@@ -21,6 +21,7 @@ A browser-based, no-code way to do what people usually do in Jupyter notebooks: 
 | 13 | [roadmap.md](planning/roadmap.md) | MVP scope, build phases, improvements, risks | phases 0 to 4 built |
 | 14 | [backlog.md](planning/backlog.md) | Every known limit, untested area and future item, with when to deal with it | updated every phase |
 | 15 | [finish.md](design/finish.md) | How Explain, the final test, export and predicting for new rows work | built, tested on one machine |
+| 16 | [capabilities.md](capabilities.md) | What the tool does today, what it cannot do yet, how to add a model | updated every phase |
 
 The experiment code is in [experiments/engine-spike](../experiments/engine-spike); run instructions for another machine are in [experiments/engine-spike/WINDOWS.md](../experiments/engine-spike/WINDOWS.md).
 
@@ -31,7 +32,7 @@ The experiment code is in [experiments/engine-spike](../experiments/engine-spike
 3. **Data types:** CSV first. Images and text (CNNs, transformers) later, through a second engine behind the same interface.
 4. **Flow:** guided wizard first. A canvas mode later, on the same pipeline file.
 5. **Users:** professionals, usable by students. Guided and Expert modes.
-6. **No AI in the product.** Suggestions are explicit rules with the evidence shown.
+6. **Suggestions are explicit rules** with the evidence shown.
 7. **The pipeline is a graph of nodes.** The wizard builds a straight chain. Leakage (learning from test rows) is a hard error.
 8. **Parameters carry their origin** (default, you, suggestion), and `null` means "not in use".
 9. **Storage** is on the device: IndexedDB and Cache Storage, with results cached by a hash of everything that affects them.

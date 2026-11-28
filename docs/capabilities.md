@@ -1,0 +1,119 @@
+# What NOESIS does, and what it does not do yet
+
+A plain description of the tool as it is today: the workflow, the features, the models, and the limits. For the design behind it see [docs/README.md](README.md); for everything known to be unfinished, with when it will be dealt with, see [backlog.md](planning/backlog.md).
+
+## In one paragraph
+
+NOESIS is a website that runs in your browser. You add a CSV file, say what you want to predict, clean and prepare the columns, train models, compare them, look at what the best one relies on, test it once on rows it never saw, and take the model and the code away. Python (pandas and scikit-learn) runs inside the page, so **your data never leaves your computer** and nothing is uploaded. Suggestions for the next step come from explicit rules that show their evidence; you can apply, preview, undo or dismiss each one.
+
+## The workflow
+
+Fourteen screens, in order. Each one unlocks when the one before it is done, and Expert mode opens any screen whose needs are met. Everything is saved on your device as you go.
+
+| # | Screen | What you do | What it gives you |
+|---|---|---|---|
+| 1 | Project | Name the project, say whether you want to predict a number, predict a category, or find groups | the kind of problem, which sets the default score and the models offered |
+| 2 | Data | Drop in a CSV, or open a sample | a profile of every column: type, empty cells, distinct values, extremes |
+| 3 | Target | Choose the column to predict, and which columns to leave out | roles for every column; id-like columns are left out for you |
+| 4 | Tidy | Remove duplicate rows, rows with no target, unwanted columns | a cleaner table, before anything is learned from it |
+| 5 | Split | Divide the rows into training, validation and test | three parts, kept apart; random, class-balanced, by group or by time |
+| 6 | Explore | Look around, using the training rows only | histograms, how each column relates to the target |
+| 7 | Missing values | Fill empty cells and pull in extreme values | fill values learned from the training rows only |
+| 8 | Features | Turn text into numbers, scale columns, split dates, drop constant columns | a table of numbers a model can use |
+| 9 | Model | Choose a model and a preset (fast, balanced, accurate) | settings you can change in Expert mode |
+| 10 | Train | Press start and watch it learn | live pictures, a score on validation rows, run timings |
+| 11 | Compare | Rank runs, overlay curves, see what differs between two runs, choose one | a leaderboard that uses validation scores only |
+| 12 | Explain | See what the chosen model relies on and where it fails | importance, right and wrong calls, biggest mistakes, a what-if form |
+| 13 | Final test | Score the model once on the test rows | an honest score with a range, and a log of every time the test rows were opened |
+| 14 | Export | Download the model, the code and a model card; predict for new rows | files and predictions, all made on your computer |
+
+## Features
+
+**Data in**
+- CSV files with a header line; separator, encoding and missing-value markers can be changed (Expert mode), and a wrong separator is detected and offered as a fix.
+- Two sample datasets (home prices, customers).
+- Projects are autosaved in the browser. "Save project file" writes the choices (no data) as JSON, so a project can be reopened with the same CSV.
+
+**Leakage protection**
+- Anything that learns from data (fill values, categories, scaling, bin edges, column selection) learns from the training rows only. The pipeline checker refuses a step that learns before the split.
+- The test rows are opened once. A repeat, or testing a second model, needs a written reason, which is saved with the run.
+
+**Preparation**
+- Fill empty cells: median, average, most common value, a fixed value, or from similar rows (nearest neighbours); optional "was missing" marker columns.
+- Extreme values: leave, or pull in to the usual range (the engine also supports flagging and removing training rows).
+- Text to numbers: one yes-or-no column per value, how often each value appears, or binary digits.
+- Scaling: standard, min-max, robust or max-abs.
+- Dates split into year, month, day, weekday or hour.
+- Number ranges (binning), ratios, differences, products, logs and powers of columns exist in the engine; the screens offer dates and binning.
+- Drop constant columns. The engine also supports selecting columns by correlation, an importance cut, or the best k, and reducing columns with PCA.
+
+**Models (11)**
+
+| Model | Predicts | What you see while it trains |
+|---|---|---|
+| Linear regression | number | the weight of each column |
+| Ridge regression | number | the weight of each column |
+| Lasso regression | number | the weight of each column |
+| Logistic regression | category | the solver's steps and the weight of each column |
+| Decision tree | number or category | the tree itself and which columns it uses |
+| Random forest | number or category | trees being added, the first trees, column importance |
+| Gradient boosting (XGBoost) | number or category | the loss after every round, column importance |
+| Neural network | number or category | the layers, connection strengths and the loss after every epoch |
+| Nearest neighbours | number or category | nothing live (it stores the rows) |
+| Support vector machine | number or category | nothing live (one step) |
+| Naive Bayes | category | nothing live (one step) |
+
+- **Scores:** the main score is RMSE for numbers and F1 for categories; MAE, R², accuracy, precision, recall, ROC AUC, PR AUC and log loss are also computed. Rules can suggest changing the main score (for example when classes are very uneven).
+- **Checking models:** one validation set, k-fold, or k-fold with equal class shares (stratified). The spread across folds is shown.
+- **Pacing:** Live, Slow motion and Step by step for the training picture; finished runs can be replayed.
+- **Guards:** a memory estimate before a run, a block on neural-network jobs that would take too long, and a warning for support vector machines above 20,000 rows.
+- **Runs:** every run is saved with its exact pipeline, settings, seed and file fingerprint; the last 50 plus any you mark "kept" are stored.
+
+**Suggestions (29 rules)** cover the file (few rows, duplicates, wrong separator), the target (uneven classes, one value only), columns (id-like, constant, mostly empty, skewed, many categories, near-copies of each other), the split, the model (neural network without scaling, a baseline first, a big file), results (overfitting, underfitting, loss that rises, learning rate), a class the model misses, and a test score far below validation.
+
+**Explain, test and export**
+- Explain: permutation importance, confusion matrix with per-class precision and recall (categories), predicted against actual with error sizes (numbers), the ten worst rows, a what-if form.
+- Final test: scores with a 95% range from resampling the test rows, next to validation scores, with a plain sentence on the gap.
+- Export: a model bundle (zip with the model, the preparation, a predict command, the model card, pinned library versions), a plain pandas and scikit-learn Python script that redoes every step and gives the same scores, a Jupyter notebook of the same code, and a model card. Predict for a new CSV or one typed row, on your computer.
+- Expert mode: copy the pipeline JSON, and check that the run reproduces (the model is trained again and the scores compared).
+
+**Modes:** Guided (explanations, basic settings, all suggestions) and Expert (every setting, only warnings and above, free navigation). Light and dark themes.
+
+## What it cannot do yet
+
+| Not available | Why, and when |
+|---|---|
+| **Finding groups (clustering)**: K-means, DBSCAN and hierarchical clustering exist in the engine, but there are no screens for them | needs its own Compare, Explain and Export screens; planned for a later version ([clustering-variant.md](design/clustering-variant.md)) |
+| **Time series and forecasting** | needs time-aware splits, features and checks |
+| **Searching for the best settings automatically** (grid, random or Bayesian search) | the tune step is designed, not built; today you train several runs and compare them |
+| **Images, text, audio, convolutional or transformer networks** | would need a second engine; the pipeline format allows it |
+| **Models not in the list**: for example LightGBM, CatBoost, elastic net, extra trees, AdaBoost, stacking and voting ensembles, Gaussian processes, discriminant analysis, ordinal and multi-label models | none is built in. They are small additions (see below), but each needs a Model card, presets, a guard and tests |
+| **More than one target column**, joining several tables | one table, one target |
+| **Other file types** (Excel, Parquet, JSON, a database) | CSV only |
+| **Handling of very uneven classes by resampling** (SMOTE and similar) | the tool suggests class weights where a model has them |
+| **Very large files**: loading and profiling 1 million rows by 50 columns worked, but nothing larger was tried, and training time and memory are estimated, not measured on big files | an optional local companion (speed, GPU, big files) is designed, not built |
+| **GPU** | only through the companion |
+| **ONNX export, an HTML or PDF report, a fairness check** | after version 1 |
+| **Sharing a project with run history**, or working together | the project file carries choices only; runs stay on the device |
+| **A canvas to draw the pipeline** | the wizard is first; the pipeline file already allows it |
+| **Firefox, Safari, phones and tablets** | built for Chrome and Edge on a computer; the others are not tested yet |
+
+## How the limits were measured
+
+- **Start-up:** the engine takes about 7 s to start on a Mac and about 20 s on a Windows laptop (the first visit downloads the Python runtime, about 20 MB, and the browser keeps it). The first step that needs scikit-learn downloads about 20 MB more and adds a few seconds.
+- **Speed:** tree models run about 1.2 to 1.8 times slower than native Python on one thread; a neural network 5 to 7 times slower (about 94,000 row-epochs a second on the Mac).
+- **Stop** ends a neural-network run in under 60 ms when the page is served with the isolation headers described in [tech-stack.md](architecture/tech-stack.md).
+- Numbers are from one Mac and one Windows laptop, in Chrome and Edge. See [spike-results.md](research/spike-results.md).
+
+## Adding a model
+
+Models are described in one shared file, so adding a scikit-learn model touches few places:
+
+1. `packages/registry/data/registry.json`: the model's name, what it can predict, and each setting with its type, default and range.
+2. `packages/nodes-py/src/noesis_nodes/steps_model.py`: one branch in `build_estimator` that creates it from the settings.
+3. `apps/web/src/pipeline/models.ts`: a card (what it is good at, what you will see) and three presets.
+4. `apps/web/src/training/guard.ts`: a memory factor, and a size warning if it slows down on big files.
+5. `packages/nodes-py/src/noesis_nodes/codegen.py`: the same branch for the exported script, so the script matches the app.
+6. Tests: the list of models in `packages/nodes-py/tests/test_run_train.py` and `apps/web/test/models.test.ts` check that it trains, validates, exports and that every preset is valid.
+
+A live training picture is optional: without one the Train screen says the model trains in one step.
