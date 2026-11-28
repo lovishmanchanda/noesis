@@ -3,7 +3,7 @@ import { Shell } from './components/Shell';
 import { defaultRoles } from './pipeline/guess';
 import { downloadName, parseProjectFile, projectFromFile, toProjectFile } from './project/file';
 import { SCREENS, screenIndex } from './screens';
-import { renderScreen } from './screens/index';
+import { preloadScreens, renderScreen } from './screens/index';
 import { Startup, type SampleInfo } from './screens/Startup';
 import { openFile, runSplit } from './state/actions';
 import { useEngine } from './state/engine';
@@ -68,6 +68,7 @@ export function App() {
     };
   }, []);
   useEffect(() => setError(null), [screen]);
+  useEffect(() => preloadScreens(), []);
   // The tab title says where you are, which also helps screen readers and the history list.
   useEffect(() => {
     document.title = started

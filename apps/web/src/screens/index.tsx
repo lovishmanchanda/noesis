@@ -10,6 +10,40 @@ import { TargetScreen } from './TargetScreen';
 const screen = <K extends string>(load: () => Promise<Record<K, () => ReactNode>>, name: K) =>
   lazy(() => load().then((m) => ({ default: m[name] })));
 
+const loaders = [
+  () => import('./TidyScreen'),
+  () => import('./SplitScreen'),
+  () => import('./ExploreScreen'),
+  () => import('./MissingScreen'),
+  () => import('./FeaturesScreen'),
+  () => import('./ModelScreen'),
+  () => import('./TrainScreen'),
+  () => import('./CompareScreen'),
+  () => import('./ExplainScreen'),
+  () => import('./TestScreen'),
+  () => import('./ExportScreen'),
+];
+
+/**
+ * Fetches the screens that were left out of the first download, one at a time while the browser
+ * is idle, so moving to the next screen never waits for the network.
+ */
+export function preloadScreens(): void {
+  const idle: (fn: () => void) => void =
+    typeof requestIdleCallback === 'function'
+      ? (fn) => requestIdleCallback(fn, { timeout: 5000 })
+      : (fn) => setTimeout(fn, 2000);
+  let next = 0;
+  const step = (): void => {
+    const load = loaders[next++];
+    if (!load) return;
+    void load()
+      .catch(() => undefined)
+      .then(() => idle(step));
+  };
+  idle(step);
+}
+
 const TidyScreen = screen(() => import('./TidyScreen'), 'TidyScreen');
 const SplitScreen = screen(() => import('./SplitScreen'), 'SplitScreen');
 const ExploreScreen = screen(() => import('./ExploreScreen'), 'ExploreScreen');
