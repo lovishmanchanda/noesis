@@ -2,12 +2,13 @@ import type { ColumnProfile, TrainOutcome } from '@noesis/engine-client';
 import { describe, expect, it } from 'vitest';
 import { friendlyError } from '../src/engine/errors';
 import { fileBytes, fileStem } from '../src/finish/files';
-import { FIRST_REASON, testWasUsed } from '../src/finish/finalTest';
+import { FIRST_REASON, otherTestedRuns, runFinalTest, testWasUsed } from '../src/finish/finalTest';
 import { runPayload } from '../src/finish/info';
 import { compareScores } from '../src/finish/model';
 import { gapSentence } from '../src/screens/TestScreen';
 import { buildTrainingPipeline } from '../src/pipeline/build';
 import { finishedRecord, startedRecord, summaryOf, type RunRecord } from '../src/runs/records';
+import { useRuns } from '../src/runs/store';
 import { blockedReason } from '../src/state/gates';
 import { initialProject, type ProjectState } from '../src/state/project';
 
@@ -81,6 +82,26 @@ describe('the final test log', () => {
     expect(s.testScore).toBe(12);
     expect(s.classRecall?.['a']?.recall).toBe(0.1);
     expect(summaryOf(record(), []).testScore).toBeUndefined();
+  });
+});
+
+describe('opening the test rows for a second model', () => {
+  const opened = { at: '2026-11-10T10:00:00Z', reason: FIRST_REASON };
+
+  it('finds the other runs whose test rows were opened', () => {
+    const a = record({ runId: 'a', testAccess: [opened] });
+    const b = record({ runId: 'b' });
+    expect(otherTestedRuns(b, [a, b]).map((r) => r.runId)).toEqual(['a']);
+    expect(otherTestedRuns(a, [a, b])).toEqual([]);
+  });
+
+  it('refuses to test another run without a reason, before touching the engine', async () => {
+    const a = record({ runId: 'a', testAccess: [opened] });
+    const b = record({ runId: 'b' });
+    useRuns.setState({ runs: [a, b], loaded: true });
+    await expect(runFinalTest(b)).rejects.toThrow(/already opened/);
+    await expect(runFinalTest(b, '   ')).rejects.toThrow(/already opened/);
+    useRuns.setState({ runs: [], loaded: true });
   });
 });
 

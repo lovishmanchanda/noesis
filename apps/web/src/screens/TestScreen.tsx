@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Notice, count } from '../components/ui';
 import { useCandidate } from '../finish/candidate';
-import { FIRST_REASON, runFinalTest, testWasUsed } from '../finish/finalTest';
+import { FIRST_REASON, otherTestedRuns, runFinalTest, testWasUsed } from '../finish/finalTest';
 import { useFinish } from '../finish/model';
 import { formatScore, isBetter, metricInfo } from '../runs/metrics';
+import { useRuns } from '../runs/store';
 import { useProject } from '../state/project';
 
 /** How the test score compares with the validation score, in one plain sentence. */
@@ -25,14 +26,59 @@ export function gapSentence(
     : 'The test score is a little worse than the validation score. That is normal: the model was chosen because it did well on the validation rows.';
 }
 
+function UnlockForm({
+  busy,
+  warning,
+  button,
+  onGo,
+  onCancel,
+}: {
+  busy: boolean;
+  warning: string;
+  button: string;
+  onGo: (reason: string) => void;
+  onCancel?: () => void;
+}) {
+  const [reason, setReason] = useState('');
+  return (
+    <div className="stack">
+      <Notice kind="warn">{warning}</Notice>
+      <label className="field">
+        <span className="field-label">Reason</span>
+        <textarea
+          rows={2}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="For example: the file was corrected and the model trained again"
+        />
+      </label>
+      <div className="row">
+        <button
+          type="button"
+          className="primary"
+          disabled={busy || reason.trim().length < 5}
+          onClick={() => onGo(reason)}
+        >
+          {busy ? 'Working…' : button}
+        </button>
+        {onCancel && (
+          <button type="button" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function TestScreen() {
   const run = useCandidate();
   const goal = useProject((s) => s.goal);
   const preparing = useFinish((s) => s.preparing);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [reason, setReason] = useState('');
   const [unlocking, setUnlocking] = useState(false);
+  const runs = useRuns((r) => r.runs);
 
   if (goal === 'groups')
     return (
@@ -41,13 +87,13 @@ export function TestScreen() {
   if (!run) return <Notice kind="info">Choose a run on the Compare screen first.</Notice>;
 
   const used = testWasUsed(run);
+  const others = otherTestedRuns(run, runs);
   const info = metricInfo(run.primaryMetric);
   const go = async (why?: string): Promise<void> => {
     setBusy(true);
     setProblem(null);
     try {
       await runFinalTest(run, why);
-      setReason('');
       setUnlocking(false);
     } catch (e) {
       setProblem(e instanceof Error ? e.message : 'The test could not be run.');
@@ -77,11 +123,20 @@ export function TestScreen() {
             ), which scored {formatScore(run.metrics.validation?.[run.primaryMetric])} {info.label}{' '}
             on validation rows.
           </p>
-          <div className="row">
-            <button type="button" className="primary" disabled={busy} onClick={() => void go()}>
-              {busy ? 'Working…' : 'Run the final test'}
-            </button>
-          </div>
+          {others.length === 0 ? (
+            <div className="row">
+              <button type="button" className="primary" disabled={busy} onClick={() => void go()}>
+                {busy ? 'Working…' : 'Run the final test'}
+              </button>
+            </div>
+          ) : (
+            <UnlockForm
+              busy={busy}
+              warning={`The test rows were already opened for ${others.map((r) => r.label).join(', ')}. Choosing between models by their test scores uses the test rows to choose, and the score stops being honest. If you need to test this one too, say why; it is saved with the run.`}
+              button="Unlock and test"
+              onGo={(why) => void go(why)}
+            />
+          )}
           {preparing === run.runId && (
             <p className="muted" role="status">
               Training the model again from its saved settings first…
@@ -154,34 +209,13 @@ export function TestScreen() {
               </button>
             </div>
           ) : (
-            <div className="stack">
-              <Notice kind="warn">
-                Testing again, or after changing anything, makes the score less trustworthy. Write
-                why you need to; it is saved with the run.
-              </Notice>
-              <label className="field">
-                <span className="field-label">Reason</span>
-                <textarea
-                  rows={2}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="For example: the file was corrected and the model trained again"
-                />
-              </label>
-              <div className="row">
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={busy || reason.trim().length < 5}
-                  onClick={() => void go(reason)}
-                >
-                  {busy ? 'Working…' : 'Unlock and test again'}
-                </button>
-                <button type="button" onClick={() => setUnlocking(false)}>
-                  Cancel
-                </button>
-              </div>
-            </div>
+            <UnlockForm
+              busy={busy}
+              warning="Testing again, or after changing anything, makes the score less trustworthy. Write why you need to; it is saved with the run."
+              button="Unlock and test again"
+              onGo={(why) => void go(why)}
+              onCancel={() => setUnlocking(false)}
+            />
           )}
         </section>
       )}
