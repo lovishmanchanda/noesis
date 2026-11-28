@@ -213,8 +213,8 @@ Thresholds shown are defaults in the config file.
 | R07 | `mlp` validation loss rising while train loss falls | Enable `early_stopping`, lower `epochs`, or add `l2`. |
 | R08 | tuned best value sits on the edge of its search range | Widen that range and re-tune. |
 | R09 | a validated model exists and the test set has not been used | Info: ready for the final test. |
-| R10 | classification and one class has recall < 20% | Suggest `class_weight = balanced`, check class balance. |
-| R11 | after test run, test score much worse than validation | Info only: no further tuning offered, since that would use the test set. Explain variance and possible leakage. |
+| R10 | classification and one class (with at least 5 validation rows) has recall < 20% | Suggest `class_weight = balanced`, check class balance. Built in Phase 4. |
+| R11 | after test run, test score much worse than validation | Info only: no further tuning offered, since that would use the test set. Explain variance and possible leakage. Built in Phase 4: fires when the test score is more than 10% worse. |
 
 ### Clustering
 

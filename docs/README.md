@@ -1,6 +1,6 @@
 # NOESIS: design docs
 
-A browser-based, no-code way to do what people usually do in Jupyter notebooks: load a CSV, clean it, train a model, check it, and export it. The data stays on the user's computer. Suggestions come from explicit rules, not from AI. Status: building. Phases 0 to 3 (foundations, data in, prepare, train) are done; the engine experiment has run on a Mac and a Windows laptop.
+A browser-based, no-code way to do what people usually do in Jupyter notebooks: load a CSV, clean it, train a model, check it, and export it. The data stays on the user's computer. Suggestions come from explicit rules, not from AI. Status: building. Phases 0 to 4 (foundations, data in, prepare, train, finish) are done; the engine experiment has run on a Mac and a Windows laptop.
 
 ## Reading order
 
@@ -18,8 +18,9 @@ A browser-based, no-code way to do what people usually do in Jupyter notebooks: 
 | 10 | [clustering-variant.md](design/clustering-variant.md) | What changes when there is no target (group similar rows) | draft |
 | 11 | [visual-design.md](design/visual-design.md) | Layout, colour, components, accessibility, mockup coverage | draft, most screens mocked up for design review |
 | 12 | [tech-stack.md](architecture/tech-stack.md) | The chosen stack, repository layout, quality gates | decision record, hosting still open (charts decided: plain SVG) |
-| 13 | [roadmap.md](planning/roadmap.md) | MVP scope, build phases, improvements, risks | phases 0 to 3 built |
+| 13 | [roadmap.md](planning/roadmap.md) | MVP scope, build phases, improvements, risks | phases 0 to 4 built |
 | 14 | [backlog.md](planning/backlog.md) | Every known limit, untested area and future item, with when to deal with it | updated every phase |
+| 15 | [finish.md](design/finish.md) | How Explain, the final test, export and predicting for new rows work | built, tested on one machine |
 
 The experiment code is in [experiments/engine-spike](../experiments/engine-spike); run instructions for another machine are in [experiments/engine-spike/WINDOWS.md](../experiments/engine-spike/WINDOWS.md).
 
@@ -45,6 +46,7 @@ The experiment code is in [experiments/engine-spike](../experiments/engine-spike
 | Warm start 7.3 s on the Mac and about 20 s on Windows (target was 5 s); memory snapshots failed | Why Windows is slower (see backlog B01); repeated timings on a quiet machine |
 | CUDA: XGBoost on 500k rows 14.3 s on CPU, 6.6 s on the GPU | How browsers treat a website connecting to the companion on localhost |
 | Phase 3 in the browser: a neural-network run of 743 epochs kept the main thread free of tasks over 50 ms; Stop took 57 ms | Rule thresholds on real data; the Windows interface in normal windows |
+| Phase 4: a bundle made in the browser ran under native Python with the same predictions; the generated script matched the app on 11 pipelines to six digits; a model trained again after a reload reproduced its scores exactly | Phase 4 on big files, on Windows, in Firefox and Safari |
 
 Timings varied by up to 7× when the Mac was busy, so treat every number as approximate.
 
@@ -53,9 +55,9 @@ Timings varied by up to 7× when the Mac was busy, so treat every number as appr
 The full list, with when to deal with each, is in [backlog.md](planning/backlog.md). The ones that matter most:
 
 1. Windows start-up time (about 20 s) and the cross-browser runs (Firefox, Safari).
-2. Phase 4: Explain, Final test, Export, notebook export and predicting on a new CSV.
+2. Phase 5: accessibility, cross-browser runs, first-use help, error states, and the strict security policy.
 3. Tune rule thresholds on real datasets and audit the rules on public ones.
-4. Persist the result cache, and calibrate the memory guard on big files.
+4. Calibrate the memory guard and the Phase 4 features on big files.
 5. Check browser behaviour for the companion's local connection, then review its security.
 6. Accessibility and first-use polish before the beta.
 
