@@ -77,3 +77,42 @@ describe('project file', () => {
     expect(downloadName('   ')).toBe('project.noesis.json');
   });
 });
+
+describe('a project file from somewhere else', () => {
+  const good = (): Record<string, unknown> => JSON.parse(JSON.stringify(toProjectFile(project())));
+  const withChange = (change: (p: Record<string, unknown>) => void): string => {
+    const file = good();
+    change(file['project'] as Record<string, unknown>);
+    return JSON.stringify(file);
+  };
+
+  it('is refused when it is too big to be a list of choices', () => {
+    const big = JSON.stringify({ ...good(), padding: 'x'.repeat(2_100_000) });
+    expect(parseProjectFile(big)).toMatchObject({ ok: false });
+  });
+
+  it('is refused when a role, the split, a step or the model is not something the app knows', () => {
+    const bad = [
+      withChange((p) => (p['roles'] = { area: 'boss' })),
+      withChange((p) => (p['split'] = { strategy: 'chaos', ratios: [0.7, 0.2, 0.1] })),
+      withChange((p) => (p['split'] = { strategy: 'random', ratios: [2, 0, 0] })),
+      withChange((p) => (p['prepare'] = [{ id: 'p1', type: 'model', params: {} }])),
+      withChange(
+        (p) => (p['prepare'] = [{ id: 'p1', type: 'scale', params: { method: 'standard' } }]),
+      ),
+      withChange((p) => (p['model'] = { algorithm: 'deep_magic', params: {} })),
+      withChange((p) => (p['name'] = 'n'.repeat(500))),
+    ];
+    for (const text of bad) expect(parseProjectFile(text).ok, text.slice(0, 80)).toBe(false);
+  });
+
+  it('is accepted with a valid step and a model from the catalogue', () => {
+    const text = withChange((p) => {
+      p['prepare'] = [
+        { id: 'p1', type: 'scale', params: { method: { value: 'standard', source: 'user' } } },
+      ];
+      p['model'] = { algorithm: 'svm', params: {}, preset: null };
+    });
+    expect(parseProjectFile(text).ok).toBe(true);
+  });
+});

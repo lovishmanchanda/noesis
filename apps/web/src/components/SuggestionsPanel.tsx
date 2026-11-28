@@ -186,7 +186,7 @@ export function SuggestionsPanel({ screen, open }: { screen: ScreenId; open: boo
       <div className="stepper-title">Suggestions</div>
       {last && stack.length > 0 && (
         <div className="notice info undo-bar" role="status">
-          <span>Applied: {last}</span>
+          <span>Done: {last}</span>
           <button type="button" onClick={() => void undoLast()}>
             Undo
           </button>

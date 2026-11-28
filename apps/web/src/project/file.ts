@@ -1,5 +1,6 @@
+import { MODELS } from '../pipeline/models';
 import { SCREENS, type ScreenId } from '../screens';
-import { initialProject, type ProjectState } from '../state/project';
+import { PREPARE_TYPES, initialProject, type ProjectState } from '../state/project';
 
 /**
  * The project file: the choices made so far, without the data. Open it, add the same CSV file
@@ -66,7 +67,61 @@ export type ParsedProjectFile = { ok: true; file: ProjectFile } | { ok: false; r
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/** A project file holds choices, not data, so anything bigger than this is not one. */
+export const MAX_PROJECT_FILE_CHARS = 2_000_000;
+
+const ROLES = ['feature', 'target', 'exclude', 'reference'];
+const STRATEGIES = ['random', 'stratified', 'group', 'time', 'none'];
+const isParams = (v: unknown): boolean =>
+  isObject(v) && Object.values(v).every((p) => isObject(p) && 'value' in p);
+
+/** Why the choices in a project file cannot be used, or null when they look right. */
+function problemWith(p: Record<string, unknown>): string | null {
+  if (typeof p['name'] !== 'string' || p['name'].length > 200)
+    return 'The project file has no usable name.';
+  if (p['goal'] !== null && !['number', 'category', 'groups'].includes(p['goal'] as string))
+    return 'The project file has an unknown goal.';
+  if (!isObject(p['roles']) || !isObject(p['tidy']) || !isObject(p['split']))
+    return 'The project file is missing its choices.';
+  if (!Object.values(p['roles']).every((r) => ROLES.includes(r as string)))
+    return 'The project file gives a column an unknown role.';
+  const split = p['split'];
+  if (
+    !STRATEGIES.includes(split['strategy'] as string) ||
+    !Array.isArray(split['ratios']) ||
+    split['ratios'].length !== 3 ||
+    !split['ratios'].every((x) => typeof x === 'number' && x >= 0 && x <= 1)
+  )
+    return 'The project file has an invalid split.';
+  if (p['prepare'] !== undefined) {
+    const steps = p['prepare'];
+    if (
+      !Array.isArray(steps) ||
+      !steps.every(
+        (x) =>
+          isObject(x) &&
+          typeof x['id'] === 'string' &&
+          (PREPARE_TYPES as readonly string[]).includes(x['type'] as string) &&
+          isParams(x['params']),
+      )
+    )
+      return 'The project file has an invalid preparation step.';
+  }
+  const model = p['model'];
+  if (model !== undefined && model !== null) {
+    if (
+      !isObject(model) ||
+      !MODELS.some((m) => m.id === model['algorithm']) ||
+      !isParams(model['params'])
+    )
+      return 'The project file names a model this version does not know.';
+  }
+  return null;
+}
+
 export function parseProjectFile(text: string): ParsedProjectFile {
+  if (text.length > MAX_PROJECT_FILE_CHARS)
+    return { ok: false, reason: 'This file is too big to be a NOESIS project file.' };
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -76,14 +131,8 @@ export function parseProjectFile(text: string): ParsedProjectFile {
   if (!isObject(raw) || raw['noesisProject'] !== 1 || !isObject(raw['project'])) {
     return { ok: false, reason: 'This is not a NOESIS project file.' };
   }
-  const p = raw['project'];
-  if (typeof p['name'] !== 'string') return { ok: false, reason: 'The project file has no name.' };
-  if (p['goal'] !== null && !['number', 'category', 'groups'].includes(p['goal'] as string)) {
-    return { ok: false, reason: 'The project file has an unknown goal.' };
-  }
-  if (!isObject(p['roles']) || !isObject(p['tidy']) || !isObject(p['split'])) {
-    return { ok: false, reason: 'The project file is missing its choices.' };
-  }
+  const problem = problemWith(raw['project']);
+  if (problem) return { ok: false, reason: problem };
   return { ok: true, file: raw as unknown as ProjectFile };
 }
 
