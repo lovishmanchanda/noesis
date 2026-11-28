@@ -3,21 +3,29 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>NOESIS</title>
+    <title>NOESIS – machine learning from a CSV, in your browser</title>
+    <meta
+      name="description"
+      content="Train, check and export machine learning models from a CSV file, step by step. Everything runs in your browser and your data never leaves your computer."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f6f6f8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#101013" media="(prefers-color-scheme: dark)" />
+    <meta name="referrer" content="no-referrer" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="NOESIS" />
+    <meta property="og:title" content="NOESIS – machine learning from a CSV, in your browser" />
+    <meta
+      property="og:description"
+      content="Load a CSV, prepare it, train and compare models, test once, and export the model and the code. Nothing is uploaded."
+    />
+    <meta name="twitter:card" content="summary" />
     <link rel="icon" href="/favicon.png" type="image/png" />
-    <script>
-      // Set the theme before the page paints, so there is no flash.
-      try {
-        var saved = localStorage.getItem('noesis.theme') || 'system';
-        var dark =
-          saved === 'dark' ||
-          (saved === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      } catch (e) {}
-    </script>
+    <script src="/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>NOESIS needs JavaScript to run. Everything stays on your computer.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

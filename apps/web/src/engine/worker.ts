@@ -33,6 +33,14 @@ const LEARNING_STEPS = [
   'model',
   'validate',
 ];
+/**
+ * Files with at least this many rows get pyarrow, so cached results are stored as compressed
+ * Feather. Below it the cache falls back to compressed pickles, which are fast enough for small
+ * tables and save a 10 MB download.
+ */
+const ARROW_ROWS = 100_000;
+let rowCount = 0;
+let arrowLoaded = false;
 let learningLoaded = false;
 let boostingLoaded = false;
 
@@ -41,8 +49,12 @@ async function ensurePackagesFor(pipelineJson: string): Promise<void> {
   if (!pyodide) return;
   const nodes = (JSON.parse(pipelineJson) as { nodes: { type: string }[] }).nodes;
   if (!learningLoaded && nodes.some((n) => LEARNING_STEPS.includes(n.type))) {
-    await pyodide.loadPackage(['scikit-learn', 'pyarrow']);
+    await pyodide.loadPackage('scikit-learn');
     learningLoaded = true;
+  }
+  if (!arrowLoaded && rowCount >= ARROW_ROWS) {
+    await pyodide.loadPackage('pyarrow');
+    arrowLoaded = true;
   }
   // XGBoost is only fetched when a boosting model is trained.
   if (!boostingLoaded && pipelineJson.includes('"gradient_boosting"')) {
@@ -205,12 +217,14 @@ async function handle(request: WorkerRequest): Promise<void> {
       pyodide?.FS.mkdirTree('/data');
       const path = `/data/${request.name.replace(/[^\w.-]/g, '_')}`;
       pyodide?.FS.writeFile(path, new Uint8Array(request.bytes));
-      result = JSON.parse(
+      const profile = JSON.parse(
         py('_out = session.open_csv(_path, _settings)', {
           _path: path,
           _settings: JSON.stringify(request.settings),
         }),
-      ) as WorkerResult;
+      ) as { rows?: number };
+      rowCount = profile.rows ?? 0;
+      result = profile as WorkerResult;
     } else {
       await ensurePackagesFor(request.pipeline);
       result = JSON.parse(

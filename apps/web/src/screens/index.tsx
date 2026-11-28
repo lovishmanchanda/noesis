@@ -1,22 +1,36 @@
-import type { ReactNode } from 'react';
+import { Suspense, lazy, type ReactNode } from 'react';
 import type { ScreenId } from '../screens';
 import { DataScreen } from './DataScreen';
-import { ExplainScreen } from './ExplainScreen';
-import { ExportScreen } from './ExportScreen';
-import { ExploreScreen } from './ExploreScreen';
-import { FeaturesScreen } from './FeaturesScreen';
-import { MissingScreen } from './MissingScreen';
-import { CompareScreen } from './CompareScreen';
-import { ModelScreen } from './ModelScreen';
-import { TrainScreen } from './TrainScreen';
 import { ProjectScreen } from './ProjectScreen';
-import { SplitScreen } from './SplitScreen';
 import type { SampleInfo } from './Startup';
 import { TargetScreen } from './TargetScreen';
-import { TestScreen } from './TestScreen';
-import { TidyScreen } from './TidyScreen';
 
-export function renderScreen(
+// The first screens load with the page. The rest load when first visited, so the page starts
+// with less code to download and parse.
+const screen = <K extends string>(load: () => Promise<Record<K, () => ReactNode>>, name: K) =>
+  lazy(() => load().then((m) => ({ default: m[name] })));
+
+const TidyScreen = screen(() => import('./TidyScreen'), 'TidyScreen');
+const SplitScreen = screen(() => import('./SplitScreen'), 'SplitScreen');
+const ExploreScreen = screen(() => import('./ExploreScreen'), 'ExploreScreen');
+const MissingScreen = screen(() => import('./MissingScreen'), 'MissingScreen');
+const FeaturesScreen = screen(() => import('./FeaturesScreen'), 'FeaturesScreen');
+const ModelScreen = screen(() => import('./ModelScreen'), 'ModelScreen');
+const TrainScreen = screen(() => import('./TrainScreen'), 'TrainScreen');
+const CompareScreen = screen(() => import('./CompareScreen'), 'CompareScreen');
+const ExplainScreen = screen(() => import('./ExplainScreen'), 'ExplainScreen');
+const TestScreen = screen(() => import('./TestScreen'), 'TestScreen');
+const ExportScreen = screen(() => import('./ExportScreen'), 'ExportScreen');
+
+function Loading() {
+  return (
+    <p className="muted" role="status">
+      Loading…
+    </p>
+  );
+}
+
+function choose(
   id: ScreenId,
   samples: SampleInfo[],
   onSample: (s: SampleInfo) => Promise<void>,
@@ -50,7 +64,13 @@ export function renderScreen(
       return <TestScreen />;
     case 'export':
       return <ExportScreen />;
-    default:
-      return <p className="muted">This screen arrives in a later version.</p>;
   }
+}
+
+export function renderScreen(
+  id: ScreenId,
+  samples: SampleInfo[],
+  onSample: (s: SampleInfo) => Promise<void>,
+): ReactNode {
+  return <Suspense fallback={<Loading />}>{choose(id, samples, onSample)}</Suspense>;
 }

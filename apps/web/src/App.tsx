@@ -68,6 +68,12 @@ export function App() {
     };
   }, []);
   useEffect(() => setError(null), [screen]);
+  // The tab title says where you are, which also helps screen readers and the history list.
+  useEffect(() => {
+    document.title = started
+      ? `${SCREENS[screenIndex(screen)]?.title ?? ''} · ${project.name} · NOESIS`
+      : 'NOESIS – machine learning from a CSV, in your browser';
+  }, [started, screen, project.name]);
 
   const fail = (e: unknown, fallback: string): void =>
     setStartupMessage(e instanceof Error ? e.message : fallback);

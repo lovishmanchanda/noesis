@@ -1,14 +1,23 @@
-import { Ajv2020, type ErrorObject } from 'ajv/dist/2020.js';
+import { Ajv2020, type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.js';
 import schema from '../pipeline.schema.json';
 import type { Issue } from './issues';
 
-const ajv = new Ajv2020({
-  allErrors: true,
-  strict: true,
-  strictRequired: false,
-  allowUnionTypes: true,
-});
-const check = ajv.compile(schema);
+let compiled: ValidateFunction | undefined;
+
+/**
+ * The compiled schema check, made the first time it is needed. Compiling generates code at run
+ * time, so it stays out of the browser app, which builds its own pipelines and only runs the
+ * graph and setting checks; tests and tools that read pipeline files use this one.
+ */
+function check(): ValidateFunction {
+  compiled ??= new Ajv2020({
+    allErrors: true,
+    strict: true,
+    strictRequired: false,
+    allowUnionTypes: true,
+  }).compile(schema);
+  return compiled;
+}
 
 /** Node id for an error path such as /nodes/2/params/..., when the data has one. */
 function nodeIdAt(data: unknown, path: string): string | undefined {
@@ -35,6 +44,7 @@ function toIssue(data: unknown, error: ErrorObject): Issue {
 
 /** Checks the shape of a pipeline file against the JSON Schema. */
 export function validateStructure(data: unknown): Issue[] {
-  if (check(data)) return [];
-  return (check.errors ?? []).map((error) => toIssue(data, error));
+  const run = check();
+  if (run(data)) return [];
+  return (run.errors ?? []).map((error) => toIssue(data, error));
 }

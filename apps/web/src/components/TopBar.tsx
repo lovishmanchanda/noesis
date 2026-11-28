@@ -1,4 +1,4 @@
-import markUrl from '../../../../brand/noesis-mark.png';
+import markUrl from '../assets/noesis-mark.png';
 import { useUi, type Mode, type ThemeChoice } from '../state/ui';
 
 export function TopBar({
