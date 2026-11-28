@@ -87,10 +87,15 @@ class NodeCache:
     def __contains__(self, key: str) -> bool:
         return key in self._items
 
-    def put(self, key: str, data: Data, fitted: Any = None) -> bool:
-        """Store an output. Returns False when it alone is bigger than the whole budget."""
+    def put(self, key: str, data: Data, fitted: Any = None, chain: dict[str, Any] | None = None) -> bool:
+        """Store an output. Returns False when it alone is bigger than the whole budget.
+
+        `chain` holds what every step up to this one learned, by step hash. Loading this entry then
+        brings back the learning of the earlier steps too, which a trained model needs in order to
+        prepare new rows, even though those steps were not run again.
+        """
         frames = {name: _pack(frame) for name, frame in data.parts.items()}
-        blob = None if fitted is None else zlib.compress(pickle.dumps(fitted), 1)
+        blob = None if fitted is None and not chain else zlib.compress(pickle.dumps({"own": fitted, "chain": chain or {}}), 1)
         size = sum(len(b) for b in frames.values()) + (len(blob) if blob else 0)
         if size > self.budget_bytes:
             return False
@@ -114,8 +119,38 @@ class NodeCache:
         self._items.move_to_end(key)
         self.stats.hits += 1
         data = Data({name: _unpack(blob) for name, blob in entry.frames.items()})
-        fitted = None if entry.fitted is None else pickle.loads(zlib.decompress(entry.fitted))
+        fitted = None if entry.fitted is None else pickle.loads(zlib.decompress(entry.fitted))["own"]
         return data, fitted
+
+    def chain(self, key: str) -> dict[str, Any]:
+        """What the steps up to the one stored under `key` learned, by step hash."""
+        entry = self._items.get(key)
+        if entry is None or entry.fitted is None:
+            return {}
+        return pickle.loads(zlib.decompress(entry.fitted))["chain"]
+
+    def keys(self) -> list[str]:
+        return list(self._items)
+
+    def export(self, key: str) -> bytes | None:
+        """One entry as bytes, for saving between visits. The frames are already compressed."""
+        entry = self._items.get(key)
+        return None if entry is None else pickle.dumps((entry.frames, entry.fitted), protocol=pickle.HIGHEST_PROTOCOL)
+
+    def load(self, key: str, blob: bytes) -> bool:
+        """Puts back an entry made by `export`. Returns False when it does not fit the budget or is unreadable."""
+        try:
+            frames, fitted = pickle.loads(blob)
+            size = sum(len(b) for b in frames.values()) + (len(fitted) if fitted else 0)
+        except Exception:  # noqa: BLE001 - a damaged saved entry is simply not used
+            return False
+        if size > self.budget_bytes:
+            return False
+        self.discard(key)
+        self._items[key] = _Entry(frames, fitted, size)
+        self.stats.bytes += size
+        self.stats.entries = len(self._items)
+        return True
 
     def discard(self, key: str) -> None:
         entry = self._items.pop(key, None)

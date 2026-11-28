@@ -125,11 +125,16 @@ def test_fitted_steps_come_back_with_their_cached_result(housing):
     first = run_pipeline(pipeline, housing, hashes=hashes, cache=cache)
     second = run_pipeline(pipeline, housing, hashes=hashes, cache=cache)
     assert second.reused == ["n3"]
-    assert "n3" in second.ctx.fitted and "n2" not in second.ctx.fitted
-    # The restored step transforms like the original one.
+    # What the earlier step learned comes back too, although that step was not run again.
+    assert {"n2", "n3"} <= set(second.ctx.fitted)
+    # The restored steps transform like the original ones.
     frame = first.outputs["n2"].parts["test"]
     assert_frame_equal(
         second.ctx.fitted["n3"].transform(frame, "test"), first.ctx.fitted["n3"].transform(frame, "test")
+    )
+    raw = first.outputs["n1"].parts["test"]
+    assert_frame_equal(
+        second.ctx.fitted["n2"].transform(raw, "test"), first.ctx.fitted["n2"].transform(raw, "test")
     )
 
 

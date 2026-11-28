@@ -159,6 +159,8 @@ Each screen below lists: what the user sees and does, what it writes, which rule
 
 ### 12. Explain
 
+*Built in Phase 4; how it works is in [finish.md](finish.md).*
+
 - **Sees:** feature importance, a confusion matrix (classification) or residual plots (regression), per-class scores, and "where does the model fail" (the worst-predicted validation rows). A "what-if" form lets the user change input values and see the prediction.
 - **User does:** inspects and optionally goes back to fix issues.
 - **Writes:** nothing.
@@ -166,6 +168,8 @@ Each screen below lists: what the user sees and does, what it writes, which rule
 - **Continue when:** always.
 
 ### 13. Final test
+
+*Built in Phase 4. The log is project-wide: once any run's test rows are opened, testing another run also needs a reason. The result adds a 95% range for the main score. The `test` step is not added to the saved pipeline; the result and the log live in the run record.*
 
 - **Sees:** a clear explanation that this uses the locked test set, once, and a single confirm button for the chosen model.
 - **User does:** confirms. The result shows test metrics next to validation metrics, with the gap explained.
@@ -175,6 +179,8 @@ Each screen below lists: what the user sees and does, what it writes, which rule
 - **Continue when:** the test has run.
 
 ### 14. Export
+
+*Built in Phase 4: bundle, script, notebook and model card (no ONNX yet), predicting for a new CSV, and in Expert mode copying the pipeline JSON and the reproduce check. The `export_model` step is not added to the saved pipeline.*
 
 - **Sees:** options: download the model (bundle or ONNX), generated Python script, and a model card (data used, metrics, limits). A "try it" form uses the model.
 - **User does:** picks formats and downloads. Nothing is uploaded.

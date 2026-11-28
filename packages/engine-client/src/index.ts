@@ -117,7 +117,70 @@ export interface TrainOutcome {
   folds?: Scores[] | null;
   timings?: Record<string, number>;
   ran?: { executed: string[]; reused: string[] };
+  /** Classification: recall, rows and share of each class on the validation rows. */
+  classRecall?: Record<string, { recall: number; support: number; share: number }> | null;
 }
+
+/** What a trained model relies on and where it fails, computed on rows it did not learn from. */
+export interface Explanation {
+  partition: 'validation' | 'train';
+  rows: number;
+  task: 'regression' | 'classification';
+  /** How much the score drops when one feature is shuffled, largest first. */
+  importance: { feature: string; importance: number; spread: number }[];
+  confusion?: {
+    classes: string[];
+    /** Rows are the actual class, columns the predicted one. */
+    matrix: number[][];
+    perClass: { class: string; precision: number; recall: number; f1: number; support: number }[];
+  };
+  errorRate?: number;
+  residuals?: {
+    actual: number[];
+    predicted: number[];
+    meanError: number;
+    meanAbsoluteError: number;
+    p90AbsoluteError: number;
+  };
+  worst: {
+    position: number;
+    actual: number | string;
+    predicted: number | string;
+    error?: number;
+    confidence?: number;
+    values: Record<string, number | string | null>;
+  }[];
+}
+
+export interface FinalTestResult {
+  test: Scores;
+  rows: number;
+  /** A 95% range for the main score, from resampling the test rows. */
+  interval: [number, number] | null;
+  metric: string;
+}
+
+export interface PredictCsvResult {
+  rows: number;
+  columns: string[];
+  csv: string;
+  preview: Record<string, unknown>[];
+}
+
+export interface PredictRowResult {
+  prediction: number | string;
+  scores: Record<string, number>;
+}
+
+/** A file the engine made for the user to save. */
+export interface ExportFile {
+  name: string;
+  mime: string;
+  encoding: 'text' | 'base64';
+  content: string;
+}
+
+export type ExportFormat = 'script' | 'notebook' | 'card';
 
 export interface TrainRequest {
   pipeline: string;
@@ -154,6 +217,31 @@ export interface Engine {
    * `onEvents` gets batches of events (roughly 30 times a second at most).
    */
   train(request: TrainRequest, onEvents: (events: TrainingEvent[]) => void): Promise<TrainOutcome>;
+  /** Whether a trained run is still in the engine's memory (it is not after a reload). */
+  hasRun(runId: string): Promise<boolean>;
+  /** What the model relies on and where it fails, on validation rows. */
+  explain(runId: string): Promise<Explanation>;
+  /**
+   * Scores the model on the test rows. The second look at the same model needs a written reason.
+   * The page keeps the log; the engine only refuses a repeat without a reason.
+   */
+  finalTest(runId: string, metrics: string[], unlockReason?: string): Promise<FinalTestResult>;
+  /** Predicts for every row of a new CSV. */
+  predictCsv(runId: string, file: { name: string; bytes: ArrayBuffer }): Promise<PredictCsvResult>;
+  /** Predicts for one row of values typed into a form. */
+  predictRow(runId: string, values: Record<string, unknown>): Promise<PredictRowResult>;
+  /** The script, notebook and model card for a pipeline. No trained model is needed. */
+  exportText(
+    pipeline: string,
+    run: Record<string, unknown>,
+    formats: ExportFormat[],
+  ): Promise<ExportFile[]>;
+  /** The model bundle (a zip) for a trained run. */
+  exportBundle(runId: string, run: Record<string, unknown>): Promise<ExportFile[]>;
+  /** Result cache: the keys held, one entry as bytes, and putting one back. */
+  cacheKeys(): Promise<string[]>;
+  cacheExport(key: string): Promise<Uint8Array | null>;
+  cacheImport(key: string, blob: Uint8Array): Promise<boolean>;
   /** Asks the running job to stop. Resolves when the engine is ready for the next job. */
   cancel(): Promise<void>;
   dispose(): void;

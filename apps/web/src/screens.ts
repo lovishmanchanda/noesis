@@ -84,15 +84,15 @@ export const SCREENS: ScreenDef[] = [
     id: 'explain',
     title: 'Explain',
     purpose: 'See what the model relies on and where it fails.',
-    available: false,
+    available: true,
   },
   {
     id: 'test',
     title: 'Final test',
     purpose: 'One honest score on rows the model has never seen.',
-    available: false,
+    available: true,
   },
-  { id: 'export', title: 'Export', purpose: 'Take the model and the code away.', available: false },
+  { id: 'export', title: 'Export', purpose: 'Take the model and the code away.', available: true },
 ];
 
 export function screenIndex(id: ScreenId): number {

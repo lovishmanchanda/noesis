@@ -13,9 +13,16 @@ from typing import Any, Callable
 
 import pandas as pd
 
+import base64
+
 from . import steps_data
-from .context import Cancelled, Data
+from .apply import predictions, prepare_new, read_new_csv, row_frame
+from .bundle import build_bundle, versions
 from .cache import NodeCache
+from .codegen import to_notebook, to_script
+from .context import Cancelled, Ctx, Data
+from .explain import class_recall, explain, interval
+from .modelcard import data_quality, model_card
 from .profile import profile
 from .registry import resolve_params
 from .runner import run_pipeline
@@ -86,13 +93,16 @@ def reset() -> None:
     global _frame
     _frame = None
     _cache.clear()
+    _runs.clear()
 
 
 # --- training runs -----------------------------------------------------------------------------
 #: Events the user can lose without harm when the screen is busy (docs/design/training-events.md).
 DROPPABLE = {"batch_end", "weights_snapshot", "activation_sample", "sample_rows", "heartbeat"}
 _cancel_flag: Any = None
-_models: dict[str, Any] = {}
+#: Trained runs kept in memory for explaining, testing, predicting and exporting: the newest few.
+_runs: dict[str, dict[str, Any]] = {}
+KEEP_RUNS = 3
 
 
 def set_cancel_flag(flag: Any) -> None:
@@ -179,10 +189,120 @@ def run_train(pipeline_json: str, hashes_json: str, run_id: str, viz: str, send:
     if model_id:
         trained = result.ctx.results[model_id]
         record.update(modelNode=model_id, algorithm=result.ctx.models[model_id].algorithm, fit=trained.get("fit"), train=trained.get("train"))
-        _models[run_id] = result.ctx.models[model_id]
-        while len(_models) > 5:
-            _models.pop(next(iter(_models)))
+        _runs[run_id] = {"pipeline": pipeline, "fitted": dict(result.ctx.fitted), "model": result.ctx.models[model_id], "data": result.outputs[model_id], "tested": False}
+        while len(_runs) > KEEP_RUNS:
+            _runs.pop(next(iter(_runs)))
     if validate_id:
         check = result.ctx.results[validate_id]
         record.update(validation=check.get("validation"), method=check.get("method"), spread=check.get("spread"), folds=check.get("folds"))
+    if model_id and result.ctx.task == "classification":
+        validation_rows = result.outputs[model_id].parts["validation"]
+        record["classRecall"] = class_recall(result.ctx.models[model_id], validation_rows, result.ctx)
     return finish("succeeded", **record)
+
+
+# --- after training: explain, test, predict, export -----------------------------------------------
+def has_run(run_id: str) -> bool:
+    """Whether this run's model is still in memory. After a reload it is not, and the page trains it again."""
+    return run_id in _runs
+
+
+def _run(run_id: str) -> dict[str, Any]:
+    if run_id not in _runs:
+        raise ValueError("E_RUN_NOT_LOADED: this model is not in memory. Train it again first")
+    return _runs[run_id]
+
+
+def explain_run(run_id: str) -> str:
+    """Importance, errors and the worst-predicted rows, on validation rows."""
+    held = _run(run_id)
+    ctx = Ctx.from_pipeline(held["pipeline"], cancelled=_is_cancelled)
+    return _dump(explain(held["model"], held["data"], ctx, _is_cancelled))
+
+
+def test_run(run_id: str, metrics_json: str = "[]", unlock_reason: str = "") -> str:
+    """Scores the model on the test rows. Once per model: a second look needs a written reason, which
+    the page keeps in the run's record (docs/design/wizard-screens.md, screen 13)."""
+    from .steps_model import DEFAULT_METRICS, compute_metrics
+
+    held = _run(run_id)
+    if held["tested"] and not unlock_reason.strip():
+        raise ValueError("E_TEST_USED: the test set was already used for this model. Unlocking it again needs a written reason")
+    ctx = Ctx.from_pipeline(held["pipeline"])
+    frame = held["data"].parts["test"]
+    if len(frame) == 0:
+        raise ValueError("E_INVALID_PARAM: the split left no test rows")
+    names = json.loads(metrics_json) or DEFAULT_METRICS[ctx.task]
+    primary = held["pipeline"]["task"].get("primaryMetric") or names[0]
+    held["tested"] = True
+    return _dump({"test": compute_metrics(held["model"], frame, names, ctx), "rows": len(frame), "interval": interval(held["model"], frame, ctx, primary), "metric": primary})
+
+
+def predict_csv(run_id: str, source: Any) -> str:
+    """Predicts for every row of a new CSV. Returns the CSV text of the rows with the answers added."""
+    held = _run(run_id)
+    if isinstance(source, (bytes, bytearray)):
+        source = io.BytesIO(source)
+    raw = read_new_csv(held["pipeline"], source)
+    prepared = prepare_new(held["pipeline"], held["fitted"], raw)
+    answers = predictions(held["model"], prepared)
+    result = pd.concat([raw.reset_index(drop=True), answers.reset_index(drop=True)], axis=1)
+    return _dump({"rows": len(result), "columns": list(answers.columns), "csv": result.to_csv(index=False), "preview": json.loads(result.head(20).to_json(orient="records", date_format="iso"))})
+
+
+def predict_row(run_id: str, values_json: str) -> str:
+    """One answer for one row of values typed into a form."""
+    held = _run(run_id)
+    raw = row_frame(held["pipeline"], json.loads(values_json))
+    prepared = prepare_new(held["pipeline"], held["fitted"], raw)
+    answers = predictions(held["model"], prepared)
+    row = answers.iloc[0]
+    detail = {c: float(row[c]) for c in answers.columns if c != "prediction"}
+    value = row["prediction"]
+    return _dump({"prediction": value.item() if hasattr(value, "item") else value, "scores": detail})
+
+
+def _quality(pipeline: dict) -> dict[str, Any] | None:
+    if _frame is None:
+        return None
+    target = next((c["name"] for c in pipeline["dataset"]["columns"] if c["role"] == "target"), None)
+    return data_quality(_frame, target)
+
+
+def export_text(pipeline_json: str, run_json: str, formats_json: str) -> str:
+    """The files that need no trained model in memory: the script, the notebook and the model card."""
+    pipeline, run = json.loads(pipeline_json), json.loads(run_json)
+    formats = json.loads(formats_json)
+    base = run.get("fileName") or "model"
+    files: list[dict[str, str]] = []
+    if "script" in formats:
+        files.append({"name": f"{base}.py", "mime": "text/x-python", "encoding": "text", "content": to_script(pipeline, run)})
+    if "notebook" in formats:
+        files.append({"name": f"{base}.ipynb", "mime": "application/x-ipynb+json", "encoding": "text", "content": to_notebook(pipeline, run)})
+    if "card" in formats:
+        files.append({"name": f"{base}-model-card.md", "mime": "text/markdown", "encoding": "text",
+                      "content": model_card(pipeline, run, _quality(pipeline), run.get("rows"), versions())})
+    return _dump({"files": files})
+
+
+def export_bundle(run_id: str, run_json: str) -> str:
+    held = _run(run_id)
+    run = json.loads(run_json)
+    base = run.get("fileName") or "model"
+    card = model_card(held["pipeline"], run, _quality(held["pipeline"]), run.get("rows"), versions())
+    target = next((c["name"] for c in held["pipeline"]["dataset"]["columns"] if c["role"] == "target"), None)
+    blob = build_bundle(held["pipeline"], held["fitted"], held["model"], card, run.get("name") or base, target)
+    return _dump({"files": [{"name": f"{base}-bundle.zip", "mime": "application/zip", "encoding": "base64", "content": base64.b64encode(blob).decode("ascii")}]})
+
+
+# --- saving the result cache between visits ---------------------------------------------------------
+def cache_keys() -> str:
+    return _dump(_cache.keys())
+
+
+def cache_export(key: str) -> bytes | None:
+    return _cache.export(key)
+
+
+def cache_import(key: str, blob: bytes) -> bool:
+    return _cache.load(key, bytes(blob))

@@ -34,7 +34,7 @@ export function ruleContext(
     pipeline,
     task: pipeline.task.type,
     runs: (extra.runs ?? []).map((r) => summaryOf(r, BASELINES)),
-    testUsed: false,
+    testUsed: (extra.runs ?? []).some((r) => r.metrics.test !== null),
     settings: { mode, disabledGroups: [], engine: 'browser' },
     thresholds: DEFAULT_THRESHOLDS,
   };

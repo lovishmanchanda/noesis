@@ -1,0 +1,539 @@
+"""Writes a pipeline out as plain pandas and scikit-learn code: a Python script or a notebook.
+
+The code redoes what the app did, step by step, on the same file. It learns from the training
+rows only, with the same seed, so it gives the same scores. It does not need NOESIS to run.
+Each step becomes one section: a title, one sentence on what it does, and its code.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from typing import Any
+
+from .registry import resolve_params
+
+
+@dataclass
+class Section:
+    title: str
+    note: str
+    code: str
+
+
+def fill(template: str, **values: Any) -> str:
+    """Puts values into a template. Placeholders look like @name@, so the code can use braces freely."""
+    out = template
+    for key, value in values.items():
+        out = out.replace(f"@{key}@", value if isinstance(value, str) else repr(value))
+    return out.strip("\n")
+
+
+def lit(value: Any) -> str:
+    return repr(value)
+
+
+def _safe(node_id: str) -> str:
+    return re.sub(r"\W", "_", node_id)
+
+
+HELPERS = '''
+def apply_all(parts, fn):
+    """Runs a step on the training, validation and test rows. Empty parts are left alone."""
+    return {name: (fn(frame, name) if len(frame) else frame) for name, frame in parts.items()}
+
+
+def numeric_features(frame):
+    return [c for c in frame.columns if c not in SPECIAL and pd.api.types.is_numeric_dtype(frame[c])]
+'''
+
+SPLIT_HELPERS = '''
+def split_sizes(n, ratios):
+    train = int(round(n * ratios[0]))
+    validation = min(int(round(n * ratios[1])), n - train)
+    return train, validation, n - train - validation
+
+
+def take_parts(frame, order, ratios):
+    a, b, _ = split_sizes(len(order), ratios)
+    cuts = {"train": order[:a], "validation": order[a:a + b], "test": order[a + b:]}
+    return {name: frame.iloc[idx].reset_index(drop=True) for name, idx in cuts.items()}
+'''
+
+MODEL_IMPORTS = {
+    "linear_regression": "from sklearn.linear_model import LinearRegression",
+    "ridge": "from sklearn.linear_model import Ridge",
+    "lasso": "from sklearn.linear_model import Lasso",
+    "logistic_regression": "from sklearn.linear_model import LogisticRegression",
+    "decision_tree": "from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor",
+    "random_forest": "from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor",
+    "gradient_boosting": "from xgboost import XGBClassifier, XGBRegressor",
+    "knn": "from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor",
+    "svm": "from sklearn.svm import SVC, SVR",
+    "naive_bayes": "from sklearn.naive_bayes import GaussianNB",
+    "mlp": "from sklearn.neural_network import MLPClassifier, MLPRegressor",
+}
+
+
+class Writer:
+    def __init__(self, pipeline: dict, run: dict | None = None) -> None:
+        self.pipeline = pipeline
+        self.run = run or {}
+        self.task = pipeline["task"]["type"]
+        if self.task not in ("regression", "classification"):
+            raise ValueError("E_INVALID_PARAM: code export is available for regression and classification models")
+        columns = pipeline["dataset"]["columns"]
+        pick = lambda role: [c["name"] for c in columns if c["role"] == role]  # noqa: E731
+        self.target = (pick("target") or [None])[0]
+        self.reference = (pick("reference") or [None])[0]
+        self.excluded = pick("exclude")
+        self.seed = pipeline["project"]["seed"]
+        self.sections: list[Section] = []
+        self.imports: set[str] = {"import json", "import sys", "import numpy as np", "import pandas as pd"}
+        self.split_done = False
+        self.model_algorithm: str | None = None
+        self.metrics = ["rmse", "mae", "r2"] if self.task == "regression" else ["accuracy", "f1", "roc_auc"]
+
+    # --- helpers ---------------------------------------------------------------------------
+    def add(self, title: str, note: str, code: str) -> None:
+        self.sections.append(Section(title, note, code))
+
+    def apply(self, fn: str, learned: bool = False) -> str:
+        if learned and not self.split_done:
+            raise ValueError("E_INVALID_PARAM: a step that learns from data must come after the split")
+        if self.split_done:
+            return f"parts = apply_all(parts, {fn})" if learned else f"parts = {{name: {fn}(frame) for name, frame in parts.items()}}"
+        return f"df = {fn}(df)"
+
+    def numeric_columns(self, columns: list[str] | None) -> str:
+        return lit(columns) if columns else "numeric_features(parts['train'])"
+
+    # --- steps -----------------------------------------------------------------------------
+    def load_csv(self, node: dict, p: dict) -> None:
+        self.add(
+            "Read the file", "Reads the CSV with the same settings as in the app.",
+            fill(
+                'df = pd.read_csv(\n    DATA_FILE,\n    sep=@sep@,\n    header=@header@,\n    encoding=@encoding@,\n    na_values=@na@,\n    keep_default_na=False,\n    nrows=@rows@,\n    parse_dates=@dates@,\n)\nprint(f"Read {len(df)} rows and {df.shape[1]} columns")',
+                sep=lit(p["delimiter"]), header=0 if p["header"] else None, encoding=lit(p["encoding"]), na=p["missingMarkers"],
+                rows=p["sampleRows"], dates=p["dateColumns"] or False,
+            ),
+        )
+
+    def drop_columns(self, node: dict, p: dict) -> None:
+        fn = f"drop_{_safe(node['id'])}"
+        self.add("Drop columns", f"Removes {len(p['columns'])} column(s) that are not wanted.",
+                 fill("def @fn@(frame):\n    return frame.drop(columns=@cols@)\n\n\n@apply@", fn=fn, cols=p["columns"], apply=self.apply(fn)))
+
+    def drop_duplicates(self, node: dict, p: dict) -> None:
+        fn = f"dedupe_{_safe(node['id'])}"
+        keep = False if p["keep"] == "none" else p["keep"]
+        self.add("Remove duplicate rows", "Keeps one copy of rows that are exact repeats.",
+                 fill("def @fn@(frame):\n    return frame.drop_duplicates(subset=@subset@, keep=@keep@).reset_index(drop=True)\n\n\n@apply@",
+                      fn=fn, subset=p["subset"], keep=lit(keep), apply=self.apply(fn)))
+
+    def filter_rows(self, node: dict, p: dict) -> None:
+        fn = f"filter_{_safe(node['id'])}"
+        col, op, value = lit(p["column"]), p["operator"], lit(p.get("value"))
+        series = f"frame[{col}]"
+        mask = {
+            "is_null": f"{series}.isna()", "not_null": f"{series}.notna()",
+            "in": f"{series}.isin({value})", "not_in": f"~{series}.isin({value})",
+        }.get(op) or f"({series} {op} {value}).fillna(False)"
+        self.add("Keep only some rows", f"Keeps the rows where {p['column']} {op}.",
+                 fill("def @fn@(frame):\n    return frame[@mask@].reset_index(drop=True)\n\n\n@apply@", fn=fn, mask=mask, apply=self.apply(fn)))
+
+    def split(self, node: dict, p: dict) -> None:
+        strategy, ratios = p["strategy"], p["ratios"]
+        body = ""
+        if strategy == "none":
+            body = 'parts = {"train": df.reset_index(drop=True), "validation": df.iloc[0:0], "test": df.iloc[0:0]}'
+        elif strategy in ("random", "time"):
+            order = (f"np.argsort(df[{lit(p['timeColumn'])}].to_numpy(), kind=\"stable\")" if strategy == "time"
+                     else "rng.permutation(len(df))" if p["shuffle"] else "np.arange(len(df))")
+            body = f"rng = np.random.default_rng(SEED)\norder = {order}\nparts = take_parts(df, order, RATIOS)"
+        elif strategy == "stratified":
+            column = p["stratifyColumn"] or self.target
+            shuffle = "rng.permutation(rows)" if p["shuffle"] else "rows"
+            body = fill(
+                "rng = np.random.default_rng(SEED)\nbuckets = {\"train\": [], \"validation\": [], \"test\": []}\n"
+                "for _, rows in df.groupby(@col@, sort=True, dropna=False).indices.items():\n"
+                "    rows = @shuffle@\n    a, b, _ = split_sizes(len(rows), RATIOS)\n"
+                "    buckets[\"train\"].append(rows[:a])\n    buckets[\"validation\"].append(rows[a:a + b])\n    buckets[\"test\"].append(rows[a + b:])\n"
+                "parts = {name: df.iloc[np.sort(np.concatenate(chunks))].reset_index(drop=True) for name, chunks in buckets.items()}",
+                col=lit(column), shuffle=shuffle,
+            )
+        else:  # group
+            body = fill(
+                "rng = np.random.default_rng(SEED)\ngroups = df[@col@]\nunique = rng.permutation(groups.dropna().unique())\ncounts = groups.value_counts()\n"
+                "a, b, _ = split_sizes(len(df), RATIOS)\nassignment, seen = {}, 0\nfor g in unique:\n"
+                "    assignment[g] = \"train\" if seen < a else \"validation\" if seen < a + b else \"test\"\n    seen += int(counts[g])\n"
+                "label = groups.map(assignment).fillna(\"test\")\n"
+                "parts = {name: df[label == name].reset_index(drop=True) for name in (\"train\", \"validation\", \"test\")}",
+                col=lit(p["groupColumn"]),
+            )
+        check = "" if strategy == "none" else 'assert len(parts["train"]) > 0 and len(parts["test"]) > 0, "The split left the training or the test part empty"\n'
+        self.add(
+            "Split the rows",
+            "Divides the rows into training, validation and test parts. Everything that learns from data learns from training rows only.",
+            f"RATIOS = {lit(ratios)}\n{body}\n{check}print({{name: len(frame) for name, frame in parts.items()}})",
+        )
+        self.split_done = True
+
+    def impute(self, node: dict, p: dict) -> None:
+        fn, strategy, cols = f"impute_{_safe(node['id'])}", p["strategy"], p["columns"]
+        if strategy == "knn":
+            self.imports.add("from sklearn.impute import KNNImputer")
+            learn = fill("knn = KNNImputer(n_neighbors=@k@).fit(parts[\"train\"][@cols@])", k=p["knnNeighbors"], cols=cols)
+            fillcode = f"    frame[{lit(cols)}] = knn.transform(frame[{lit(cols)}])"
+        else:
+            how = {"mean": ".mean()", "median": ".median()", "constant": ""}.get(strategy, ".mode(dropna=True).iloc[0]")
+            if strategy == "constant":
+                learn = fill("fill = {c: @v@ for c in @cols@}", v=lit(p["fillValue"]), cols=cols)
+            else:
+                learn = fill("fill = {c: parts[\"train\"][c]@how@ for c in @cols@}", how=how, cols=cols)
+            fillcode = f"    for c in {lit(cols)}:\n        frame[c] = frame[c].fillna(fill[c])"
+        marker = f"    for c in {lit(cols)}:\n        frame[f\"{{c}}_was_missing\"] = frame[c].isna().astype(\"int8\")\n" if p["addMissingIndicator"] else ""
+        self.add(f"Fill missing values ({strategy})", "Learns the fill values from the training rows, then fills every part with them.",
+                 f"{learn}\n\n\ndef {fn}(frame, part):\n    frame = frame.copy()\n{marker}{fillcode}\n    return frame\n\n\n{self.apply(fn, True)}")
+
+    def handle_outliers(self, node: dict, p: dict) -> None:
+        fn, method, cols = f"outliers_{_safe(node['id'])}", p["method"], p["columns"]
+        if method == "iqr":
+            bound = "q1, q3 = s.quantile(0.25), s.quantile(0.75)\n    bounds[c] = (q1 - T * (q3 - q1), q3 + T * (q3 - q1))"
+        elif method == "zscore":
+            bound = "bounds[c] = (s.mean() - T * s.std(), s.mean() + T * s.std())"
+        else:
+            bound = f"bounds[c] = (s.quantile({p['lowerPercentile'] / 100!r}), s.quantile({p['upperPercentile'] / 100!r}))"
+        action = p["action"]
+        body = {
+            "clip": "    for c, (lo, hi) in bounds.items():\n        frame[c] = frame[c].clip(lo, hi)",
+            "flag": "    for c in bounds:\n        frame[f\"{c}_outlier\"] = outside[c].astype(\"int8\")",
+        }.get(action, "    if part == \"train\":  # only training rows are removed\n        frame = frame[~outside.any(axis=1)].reset_index(drop=True)")
+        learn = f"T = {lit(p.get('threshold'))}\nbounds = {{}}\nfor c in {lit(cols)}:\n    s = parts[\"train\"][c].dropna()\n    {bound}"
+        self.add(f"Handle outliers ({method}, {action})", "Learns the limits from the training rows only.",
+                 f"{learn}\n\n\ndef {fn}(frame, part):\n    frame = frame.copy()\n"
+                 "    outside = pd.DataFrame({c: (frame[c] < lo) | (frame[c] > hi) for c, (lo, hi) in bounds.items()}, index=frame.index)\n"
+                 f"{body}\n    return frame\n\n\n{self.apply(fn, True)}")
+
+    def encode(self, node: dict, p: dict) -> None:
+        fn, method, cols = f"encode_{_safe(node['id'])}", p["method"], p["columns"]
+        learn = fill(
+            "ENCODE_COLUMNS = @cols@\nkept, has_other, freq = {}, {}, {}\nfor c in ENCODE_COLUMNS:\n"
+            "    counts = parts[\"train\"][c].value_counts(dropna=True)\n    keep = list(counts.index[:@limit@]) if @limit@ else list(counts.index)\n"
+            "    kept[c] = sorted(keep, key=str)\n    has_other[c] = len(keep) < len(counts)\n    freq[c] = (counts / counts.sum()).to_dict()",
+            cols=cols, limit=p["maxCategories"],
+        )
+        check = ""
+        if p["handleUnknown"] == "error":
+            check = ("        unseen = set(frame[c].dropna().unique()) - set(freq[c])\n"
+                     "        if unseen:\n            raise ValueError(f\"{c} has values not seen in the training rows: {sorted(map(str, unseen))[:5]}\")\n")
+        if method == "onehot":
+            make = f"        for cat in {'cats[1:]' if p['dropFirst'] else 'cats'}:\n            new[f\"{{c}}={{cat}}\"] = (mapped == cat).astype(\"float32\")"
+        elif method == "ordinal":
+            make = (f"        order = {lit(p['ordinalOrder'] or {})}.get(c) or [str(x) for x in cats]\n"
+                    "        position = {str(v): i for i, v in enumerate(order)}\n"
+                    "        new[c] = mapped.map(lambda v: position.get(str(v), -1)).astype(\"int64\")")
+        elif method == "frequency":
+            make = "        new[c] = mapped.map(lambda v: freq[c].get(v, 0.0)).astype(\"float64\")"
+        else:
+            make = ("        position = {str(v): i + 1 for i, v in enumerate(cats)}\n"
+                    "        codes = mapped.map(lambda v: position.get(str(v), 0)).astype(\"int64\")\n"
+                    "        for bit in range(max(1, int(np.ceil(np.log2(len(cats) + 1))))):\n"
+                    "            new[f\"{c}_b{bit}\"] = pd.Series((codes.to_numpy() >> bit) & 1, index=codes.index).astype(\"int8\")")
+        self.add(f"Turn categories into numbers ({method})", "Learns the category list from the training rows. Categories seen only later become one extra group.",
+                 f"{learn}\n\n\ndef {fn}(frame, part):\n    frame = frame.copy()\n    for c in ENCODE_COLUMNS:\n{check}"
+                 "        known = set(kept[c])\n        mapped = frame[c].map(lambda v: v if pd.isna(v) or v in known else \"__other__\")\n"
+                 "        cats = kept[c] + ([\"__other__\"] if has_other[c] else [])\n        new = {}\n"
+                 f"{make}\n        frame = frame.drop(columns=[c]).assign(**new)\n    return frame\n\n\n{self.apply(fn, True)}")
+
+    def scale(self, node: dict, p: dict) -> None:
+        fn, method = f"scale_{_safe(node['id'])}", p["method"]
+        cls = {"standard": "StandardScaler()", "minmax": f"MinMaxScaler(feature_range={lit(tuple(p.get('featureRange') or (0, 1)))})",
+               "robust": "RobustScaler()"}.get(method, "MaxAbsScaler()")
+        self.imports.add("from sklearn.preprocessing import MaxAbsScaler, MinMaxScaler, RobustScaler, StandardScaler")
+        self.add(f"Scale numbers ({method})", "Learns the scaling from the training rows only.",
+                 fill("SCALE_COLUMNS = @cols@\nscaler = @cls@.fit(parts[\"train\"][SCALE_COLUMNS])\n\n\ndef @fn@(frame, part):\n    frame = frame.copy()\n"
+                      "    frame[SCALE_COLUMNS] = scaler.transform(frame[SCALE_COLUMNS]).astype(\"float64\")\n    return frame\n\n\n@apply@",
+                      cols=self.numeric_columns(p["columns"]), cls=cls, fn=fn, apply=self.apply(fn, True)))
+
+    def select_features(self, node: dict, p: dict) -> None:
+        fn, method = f"select_{_safe(node['id'])}", p["method"]
+        head = "cols = numeric_features(parts[\"train\"])\n"
+        if method == "variance":
+            body = f"variance = parts[\"train\"][cols].var(ddof=0)\ndrop = [c for c in cols if variance[c] <= {lit(p['varianceThreshold'])}]"
+        elif method == "correlation":
+            body = f"corr = parts[\"train\"][cols].corr().abs()\ndrop = [c for j, c in enumerate(cols) if (corr.iloc[:j, j] > {lit(p['correlationThreshold'])}).any()]"
+        else:
+            clf = self.task == "classification"
+            x = "x = parts[\"train\"][cols].fillna(parts[\"train\"][cols].median())\ny = parts[\"train\"][TARGET]\n"
+            if method == "kbest":
+                self.imports.add("from sklearn.feature_selection import SelectKBest, f_classif, f_regression")
+                body = x + f"chooser = SelectKBest({'f_classif' if clf else 'f_regression'}, k=min({lit(p['k'])}, len(cols))).fit(x, y)\nkeep = set(np.array(cols)[chooser.get_support()])\ndrop = [c for c in cols if c not in keep]"
+            else:
+                self.imports.add("from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor")
+                limit = "forest.feature_importances_.mean()" if p["importanceThreshold"] is None else lit(p["importanceThreshold"])
+                body = (x + f"forest = {'RandomForestClassifier' if clf else 'RandomForestRegressor'}(n_estimators=100, random_state=SEED, n_jobs=1).fit(x, y)\n"
+                        f"limit = {limit}\ndrop = [c for c, imp in zip(cols, forest.feature_importances_) if imp < limit]")
+        self.add(f"Choose features ({method})", "Decides which number columns to drop, from the training rows only.",
+                 f"{head}{body}\n\n\ndef {fn}(frame, part):\n    return frame.drop(columns=drop)\n\n\n{self.apply(fn, True)}")
+
+    def reduce_dimensions(self, node: dict, p: dict) -> None:
+        fn = f"reduce_{_safe(node['id'])}"
+        self.imports.add("from sklearn.decomposition import PCA")
+        n = p["n_components"]
+        n = int(n) if float(n).is_integer() and n >= 1 else float(n)
+        self.add("Combine columns (PCA)", "Learns the new columns from the training rows only.",
+                 fill("PCA_COLUMNS = numeric_features(parts[\"train\"])\npca = PCA(n_components=@n@, whiten=@w@, svd_solver=\"full\", random_state=SEED).fit(parts[\"train\"][PCA_COLUMNS])\n\n\n"
+                      "def @fn@(frame, part):\n    comps = pca.transform(frame[PCA_COLUMNS])\n    names = [f\"pc{i + 1}\" for i in range(comps.shape[1])]\n"
+                      "    return frame.drop(columns=PCA_COLUMNS).assign(**{name: comps[:, i] for i, name in enumerate(names)})\n\n\n@apply@",
+                      n=n, w=p["whiten"], fn=fn, apply=self.apply(fn, True)))
+
+    def derive_feature(self, node: dict, p: dict) -> None:
+        fn, kind, sources, name = f"derive_{_safe(node['id'])}", p["kind"], p["sourceColumns"], p["newName"]
+        a = f"frame[{lit(sources[0])}]"
+        b = f"frame[{lit(sources[1])}]" if len(sources) > 1 else None
+        learn = ""
+        if kind == "date_part":
+            part = {"year": "year", "month": "month", "day": "day", "weekday": "dayofweek", "hour": "hour"}[p["datePart"]]
+            value = f"pd.to_datetime({a}).dt.{part}"
+        elif kind == "ratio":
+            value = f"{a} / {b}.where({b} != 0)"
+        elif kind == "difference":
+            value = f"{a} - {b}"
+        elif kind == "product":
+            value = f"{a} * {b}"
+        elif kind == "log":
+            value = f"np.log({a}.where({a} > 0))"
+        elif kind == "polynomial":
+            value = f"{a} ** {lit(p['degree'])}"
+        else:
+            learn = f"column = parts[\"train\"][{lit(sources[0])}]\nedges = np.linspace(column.min(), column.max(), {lit(p['bins'])} + 1)[1:-1]\n\n\n"
+            value = f"pd.Series(np.digitize({a}, edges), index={a}.index).where({a}.notna())"
+        if kind == "bin" and not self.split_done:
+            raise ValueError("E_INVALID_PARAM: grouping into bins learns from the training rows, so it must come after the split")
+        self.add(f"New column {name}", f"Builds {name} ({kind}) from {', '.join(sources)}.",
+                 f"{learn}def {fn}(frame, part=None):\n    return frame.assign(**{{{lit(name)}: ({value}).astype(\"float64\")}})\n\n\n"
+                 + (f"parts = apply_all(parts, {fn})" if self.split_done else f"df = {fn}(df)"))
+
+    # --- model -----------------------------------------------------------------------------
+    def estimator(self, algorithm: str, p: dict) -> str:
+        clf = self.task == "classification"
+        pick = lambda a, b: a if clf else b  # noqa: E731
+        pairs: dict[str, str] = {
+            "linear_regression": f"LinearRegression(fit_intercept={lit(p.get('fit_intercept'))})",
+            "ridge": f"Ridge(alpha={lit(p.get('alpha'))})",
+            "lasso": f"Lasso(alpha={lit(p.get('alpha'))}, max_iter={lit(p.get('max_iter'))})",
+        }
+        if algorithm in pairs:
+            return pairs[algorithm]
+        if algorithm == "logistic_regression":
+            penalty = p["penalty"]
+            args = [f"C={'np.inf' if penalty == 'none' else lit(p['C'])}", f"max_iter={lit(p['max_iter'])}", f"class_weight={lit(p['class_weight'])}"]
+            if penalty == "l1":
+                args += ["l1_ratio=1.0", 'solver="saga"']
+            return f"LogisticRegression({', '.join(args)})"
+        if algorithm == "decision_tree":
+            criterion = p["criterion"] or pick("gini", "squared_error")
+            return (f"{pick('DecisionTreeClassifier', 'DecisionTreeRegressor')}(max_depth={lit(p['max_depth'])}, min_samples_split={lit(p['min_samples_split'])}, "
+                    f"min_samples_leaf={lit(p['min_samples_leaf'])}, criterion={lit(criterion)}, random_state=SEED)")
+        if algorithm == "random_forest":
+            extra = f", class_weight={lit(p['class_weight'])}" if clf else ""
+            features = None if p["max_features"] == "all" else p["max_features"]
+            return (f"{pick('RandomForestClassifier', 'RandomForestRegressor')}(n_estimators={lit(p['n_estimators'])}, max_depth={lit(p['max_depth'])}, "
+                    f"min_samples_leaf={lit(p['min_samples_leaf'])}, max_features={lit(features)}, bootstrap={lit(p['bootstrap'])}, n_jobs=1, random_state=SEED{extra})")
+        if algorithm == "gradient_boosting":
+            return (f"{pick('XGBClassifier', 'XGBRegressor')}(n_estimators={lit(p['n_estimators'])}, learning_rate={lit(p['learning_rate'])}, max_depth={lit(p['max_depth'])}, "
+                    f"subsample={lit(p['subsample'])}, tree_method=\"hist\", n_jobs=1, random_state=SEED, early_stopping_rounds=stop)")
+        if algorithm == "knn":
+            return (f"{pick('KNeighborsClassifier', 'KNeighborsRegressor')}(n_neighbors={lit(p['n_neighbors'])}, weights={lit(p['weights'])}, "
+                    f"metric={lit(p['metric'])}, n_jobs=1)")
+        if algorithm == "svm":
+            extra = f", degree={lit(p['degree'])}" if p["kernel"] == "poly" else ""
+            return f"{pick('SVC', 'SVR')}(C={lit(p['C'])}, kernel={lit(p['kernel'])}, gamma={lit(p['gamma'])}{extra})"
+        if algorithm == "naive_bayes":
+            return f"GaussianNB(var_smoothing={lit(p['var_smoothing'])})"
+        if algorithm == "mlp":
+            return (f"{pick('MLPClassifier', 'MLPRegressor')}(hidden_layer_sizes={lit(tuple(p['hidden_layers']))}, activation={lit(p['activation'])}, "
+                    f"solver={lit(p['optimizer'])}, learning_rate_init={lit(p['learning_rate'])}, batch_size={lit(p['batch_size'])}, max_iter={lit(p['epochs'])}, "
+                    f"alpha={lit(p['l2'])}, early_stopping=False, random_state=SEED)")
+        raise ValueError(f"E_INVALID_PARAM: code export does not cover the algorithm '{algorithm}' yet")
+
+    def model(self, node: dict, p: dict) -> None:
+        algorithm = p["algorithm"]
+        self.model_algorithm = algorithm
+        self.imports.add(MODEL_IMPORTS[algorithm])
+        self.imports.add("from sklearn.preprocessing import LabelEncoder")
+        clf = self.task == "classification"
+        est = self.estimator(algorithm, p)
+        rounds = p.get("early_stopping_rounds") if algorithm == "gradient_boosting" else None
+        head = fill(
+            "FEATURES = [c for c in parts[\"train\"].columns if c not in SPECIAL]\nbad = [c for c in FEATURES if not pd.api.types.is_numeric_dtype(parts[\"train\"][c])]\n"
+            "if bad:\n    raise SystemExit(f\"These columns are not numbers yet: {bad}\")\n\n"
+            "x_train, y_train = parts[\"train\"][FEATURES], parts[\"train\"][TARGET]\n"
+            + ("encoder = LabelEncoder().fit(y_train)\ny_train = encoder.transform(y_train)\n" if clf else "encoder = None\n")
+            + "x_valid = y_valid = None\nif len(parts[\"validation\"]) > 0:\n    x_valid, y_valid = parts[\"validation\"][FEATURES], parts[\"validation\"][TARGET]\n"
+            + ("    known = y_valid.isin(encoder.classes_)\n    x_valid, y_valid = x_valid[known], encoder.transform(y_valid[known])\n" if clf else "")
+        )
+        stop_line = f"def make_model(stop={lit(rounds or None)}):" if algorithm == "gradient_boosting" else "def make_model():"
+        fit = None
+        if algorithm == "gradient_boosting" and rounds:
+            fit = ("    if x_valid is not None and len(x_valid) > 0:\n        model = make_model()\n        model.fit(x_train, y_train, eval_set=[(x_valid, y_valid)], verbose=False)\n"
+                   "    else:\n        model = make_model(stop=None)\n        model.fit(x_train, y_train)\n    return model")
+        if algorithm == "mlp":
+            fit = self.mlp_loop(p)
+        if fit is None:
+            fit = "    model = make_model()\n    model.fit(x_train, y_train)\n    return model"
+        self.add(f"Train the model ({algorithm.replace('_', ' ')})", "Fits the model on the training rows. Validation rows are used only to stop early where that is switched on.",
+                 f"{head}\n\n{stop_line}\n    return {est}\n\n\ndef fit_model():\n{fit}\n\n\nmodel = fit_model()\nprint(\"Trained\", type(model).__name__)")
+
+    def mlp_loop(self, p: dict) -> str:
+        """The training loop of the app: one epoch at a time, stopping when the validation loss stops improving."""
+        clf = self.task == "classification"
+        patience = int(p.get("patience") or 10) if p["early_stopping"] else None
+        self.imports.add("from sklearn.metrics import log_loss, mean_squared_error")
+        loss = ("round(float(log_loss(y_valid, model.predict_proba(x_valid), labels=np.unique(y_train))), 5)" if clf
+                else "round(float(0.5 * mean_squared_error(y_valid, model.predict(x_valid))), 5)")
+        partial = "model.partial_fit(x_train, y_train, classes=np.unique(y_train))" if clf else "model.partial_fit(x_train, y_train)"
+        stop = (f"        elif epoch - best_epoch >= {patience}:\n            stopped = True\n            break\n" if patience else "")
+        return (
+            "    model = make_model()\n    have_valid = x_valid is not None and len(x_valid) > 0\n    best, best_epoch, stopped = None, 0, False\n"
+            f"    for epoch in range(1, {int(p['epochs'])} + 1):\n        {partial}\n        train_loss = round(float(model.loss_), 5)\n"
+            f"        valid_loss = {loss} if have_valid else train_loss\n"
+            "        if best is None or valid_loss < best[0] - 1e-9:\n"
+            "            best = (valid_loss, [w.copy() for w in model.coefs_], [b.copy() for b in model.intercepts_])\n            best_epoch = epoch\n"
+            + stop
+            + "    if stopped:\n        model.coefs_, model.intercepts_ = best[1], best[2]\n    return model"
+        )
+
+    # --- evaluation ------------------------------------------------------------------------
+    def evaluation_helpers(self, names: list[str]) -> str:
+        if self.task == "regression":
+            self.imports.add("from sklearn import metrics as skm")
+            return fill(
+                'METRICS = @names@\n\n\ndef evaluate(model, frame, names=METRICS):\n    """Scores of a model on the rows of a frame."""\n    y_true, y_pred = frame[TARGET], model.predict(frame[FEATURES])\n'
+                '    table = {\n        "rmse": lambda: float(np.sqrt(skm.mean_squared_error(y_true, y_pred))),\n        "mae": lambda: float(skm.mean_absolute_error(y_true, y_pred)),\n'
+                '        "r2": lambda: float(skm.r2_score(y_true, y_pred)),\n        "mape": lambda: float(skm.mean_absolute_percentage_error(y_true, y_pred)),\n    }\n'
+                '    return {name: table[name]() for name in names}', names=names)
+        self.imports.add("from sklearn import metrics as skm")
+        return fill(
+            'METRICS = @names@\n\n\ndef evaluate(model, frame, names=METRICS):\n    """Scores of a model on the rows of a frame."""\n    y_true = frame[TARGET]\n'
+            '    y_pred = encoder.inverse_transform(np.asarray(model.predict(frame[FEATURES])).astype(int))\n    classes = encoder.classes_\n    binary = len(classes) == 2\n'
+            '    average = "binary" if binary else "macro"\n    extra = {"pos_label": classes[1]} if binary else {}\n'
+            '    if hasattr(model, "predict_proba"):\n        scores = model.predict_proba(frame[FEATURES])\n    elif hasattr(model, "decision_function"):\n        scores = model.decision_function(frame[FEATURES])\n    else:\n        scores = None\n'
+            '    out = {}\n    for name in names:\n        try:\n            if name == "accuracy":\n                out[name] = float(skm.accuracy_score(y_true, y_pred))\n'
+            '            elif name in ("f1", "precision", "recall"):\n                fn = {"f1": skm.f1_score, "precision": skm.precision_score, "recall": skm.recall_score}[name]\n'
+            '                out[name] = float(fn(y_true, y_pred, average=average, zero_division=0, **extra))\n'
+            '            elif name == "roc_auc" and scores is not None:\n                if binary:\n                    s = scores[:, 1] if scores.ndim == 2 else scores\n'
+            '                    out[name] = float(skm.roc_auc_score(y_true == classes[1], s))\n                else:\n'
+            '                    out[name] = float(skm.roc_auc_score(y_true, scores, multi_class="ovr", labels=classes))\n'
+            '            elif name == "log_loss" and scores is not None:\n                out[name] = float(skm.log_loss(y_true, scores, labels=classes))\n'
+            '            else:\n                out[name] = None\n        except ValueError:\n            out[name] = None\n    return out', names=names)
+
+    def validate(self, node: dict, p: dict) -> None:
+        names = p["metrics"] or self.metrics
+        method = p["method"]
+        helpers = self.evaluation_helpers(names)
+        if method in ("none", "stability"):
+            code = helpers
+        elif method == "holdout":
+            code = helpers + "\n\n\nif len(parts[\"validation\"]) == 0:\n    raise SystemExit(\"The split left no validation rows. Use a validation share above 0\")\nvalidation_scores = evaluate(model, parts[\"validation\"])\nprint(\"Validation scores\", json.dumps(validation_scores))"
+        else:
+            self.imports.add("from sklearn.model_selection import KFold, RepeatedKFold, StratifiedKFold, TimeSeriesSplit")
+            k, shuffle = p["k"], p.get("shuffle")
+            seed = "SEED" if shuffle else "None"
+            if method == "time_series_split":
+                folds = f"TimeSeriesSplit(n_splits={lit(k)})"
+            elif method == "stratified_kfold":
+                folds = f"StratifiedKFold({lit(k)}, shuffle={lit(bool(shuffle))}, random_state={seed})"
+            elif method == "repeated_kfold":
+                folds = f"RepeatedKFold(n_splits={lit(k)}, n_repeats={lit(p['repeats'])}, random_state=SEED)"
+            else:
+                folds = f"KFold({lit(k)}, shuffle={lit(bool(shuffle))}, random_state={seed})"
+            make = "make_model(stop=None)" if self.model_algorithm == "gradient_boosting" else "make_model()"
+            target = 'pd.Series(encoder.transform(parts["train"][TARGET]), index=parts["train"].index)' if self.task == "classification" else 'parts["train"][TARGET]'
+            code = (helpers + f"\n\n\ntarget = {target}\nrows = []\nfor fit_idx, test_idx in {folds}.split(x_train, target):\n    est = {make}\n"
+                    "    est.fit(x_train.iloc[fit_idx], target.iloc[fit_idx])\n    rows.append(evaluate(est, parts[\"train\"].iloc[test_idx]))\n"
+                    "validation_scores = {name: float(np.mean([r[name] for r in rows if r[name] is not None])) for name in METRICS}\n"
+                    "print(\"Validation scores (average over folds)\", json.dumps(validation_scores))")
+        self.add("Check the model on rows it did not learn from", "The validation score is the one to compare models by. The test rows stay untouched here.", code)
+
+    def finish(self) -> None:
+        names = self.metrics
+        test_names = names
+        self.add(
+            "Final test (run once)",
+            "The test rows have not been used for anything so far. Run this once, for the model you chose. Looking at the test score and then changing the model makes the score a poor guide.",
+            fill('RUN_FINAL_TEST = False  # switch to True for the single, final check\n\nif RUN_FINAL_TEST:\n    test_scores = evaluate(model, parts["test"], @names@)\n    print("Test scores", json.dumps(test_scores))\nelse:\n    print("Final test skipped. Set RUN_FINAL_TEST = True when you are ready.")', names=test_names),
+        )
+
+    # --- assemble --------------------------------------------------------------------------
+    def build(self) -> list[Section]:
+        for node in self.pipeline["nodes"]:
+            kind = node["type"]
+            p = resolve_params(node, self.task)
+            if kind in ("validate",):
+                self.validate(node, p)
+            elif kind in ("test", "export_model", "tune", "stability_check"):
+                continue
+            else:
+                getattr(self, kind)(node, p)
+        if not any(s.title.startswith("Check the model") for s in self.sections):
+            self.sections.append(Section("Check the model on rows it did not learn from", "", self.evaluation_helpers(self.metrics)))
+        self.finish()
+        return [self.prelude()] + self.sections
+
+    def prelude(self) -> Section:
+        lines = sorted(self.imports, key=lambda i: (i.startswith("from"), i))
+        special = [x for x in [self.target, self.reference, *self.excluded] if x]
+        header = "\n".join(lines)
+        code = (
+            f"{header}\n\nDATA_FILE = sys.argv[1] if len(sys.argv) > 1 else {lit(self.pipeline['dataset']['source'].get('name', 'data.csv'))}\n"
+            f"SEED = {self.seed}\nTARGET = {lit(self.target)}\nSPECIAL = set({lit(special)})  # the target and columns that are not features\n{HELPERS}"
+            + (SPLIT_HELPERS if any(n["type"] == "split" for n in self.pipeline["nodes"]) else "")
+        )
+        return Section("Setup", "Libraries, the file to read, the seed and small helpers. Pass the CSV path as the first argument to use another copy of the file.", code.strip("\n"))
+
+
+def _intro(pipeline: dict, run: dict) -> str:
+    name = pipeline["project"].get("name", "Project")
+    scores = (run.get("metrics") or {}).get("validation")
+    shown = ", ".join(f"{k} {v:.4g}" for k, v in (scores or {}).items() if isinstance(v, (int, float)))
+    return (f"# {name}\n\nGenerated from a NOESIS pipeline. It uses pandas and scikit-learn only. "
+            f"Seed {pipeline['project']['seed']}." + (f" Validation scores in the app: {shown}." if shown else ""))
+
+
+def to_script(pipeline: dict, run: dict | None = None) -> str:
+    sections = Writer(pipeline, run).build()
+    intro = _intro(pipeline, run or {}).replace("# ", "", 1).splitlines()
+    out = ['"""' + intro[0] + "\n\n" + "\n".join(intro[2:]) + '\n"""', ""]
+    for s in sections:
+        out.append(f"# --- {s.title} " + "-" * max(4, 70 - len(s.title)))
+        if s.note:
+            out.append(f"# {s.note}")
+        out.append(s.code)
+        out.append("")
+    return "\n".join(out).rstrip() + "\n"
+
+
+def to_notebook(pipeline: dict, run: dict | None = None) -> str:
+    sections = Writer(pipeline, run).build()
+
+    def cell(kind: str, source: str) -> dict:
+        lines = source.splitlines(keepends=True)
+        base: dict[str, Any] = {"cell_type": kind, "metadata": {}, "source": lines}
+        if kind == "code":
+            base.update(execution_count=None, outputs=[])
+        return base
+
+    cells = [cell("markdown", _intro(pipeline, run or {}))]
+    for s in sections:
+        cells.append(cell("markdown", f"## {s.title}\n\n{s.note}" if s.note else f"## {s.title}"))
+        cells.append(cell("code", s.code))
+    notebook = {
+        "cells": cells,
+        "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}, "language_info": {"name": "python"}},
+        "nbformat": 4,
+        "nbformat_minor": 5,
+    }
+    return json.dumps(notebook, indent=1) + "\n"

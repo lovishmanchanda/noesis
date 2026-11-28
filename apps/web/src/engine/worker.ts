@@ -10,7 +10,11 @@ interface PyodideApi {
   FS: { mkdirTree(path: string): void; writeFile(path: string, data: Uint8Array | string): void };
   loadPackage(names: string | string[]): Promise<void>;
   runPython(code: string): unknown;
-  globals: { get(name: string): unknown; set(name: string, value: unknown): void };
+  globals: {
+    get(name: string): unknown;
+    set(name: string, value: unknown): void;
+    delete(name: string): void;
+  };
   setInterruptBuffer(buffer: Int32Array): void;
 }
 
@@ -140,6 +144,46 @@ function runTrain(request: Extract<WorkerRequest, { type: 'train' }>): WorkerRes
   }
 }
 
+/** Calls one of the session functions after a run: explain, test, predict, export and the saved cache. */
+async function runCall(request: Extract<WorkerRequest, { type: 'call' }>): Promise<WorkerResult> {
+  const names = request.args.map((_, i) => `_a${i}`);
+  const values: Record<string, unknown> = {};
+  request.args.forEach((value, i) => (values[`_a${i}`] = value));
+  const call = `session.${request.fn}(${names.join(', ')})`;
+  switch (request.fn) {
+    case 'has_run':
+      return py(`_out = 'true' if ${call} else 'false'`, values) === 'true';
+    case 'cache_import': {
+      values['_blob'] = request.blob;
+      const ok = py(
+        `_out = 'true' if session.cache_import(_a0, _blob.to_py().tobytes()) else 'false'`,
+        values,
+      );
+      return ok === 'true';
+    }
+    case 'cache_export': {
+      py(`_blob = ${call}\n_out = 'none' if _blob is None else 'some'`, values);
+      const proxy = pyodide?.globals.get('_blob') as
+        { toJs(): Uint8Array; destroy(): void } | undefined;
+      if (!proxy || typeof proxy.toJs !== 'function') return null;
+      const bytes = proxy.toJs();
+      proxy.destroy();
+      return bytes;
+    }
+    case 'predict_csv': {
+      if (!request.file) throw new Error('No file to predict for');
+      pyodide?.FS.mkdirTree('/data');
+      const path = `/data/new_${request.id}.csv`;
+      pyodide?.FS.writeFile(path, new Uint8Array(request.file.bytes));
+      values['_a1'] = path;
+      return JSON.parse(py(`_out = ${call}`, values)) as WorkerResult;
+    }
+    case 'cache_keys':
+    default:
+      return JSON.parse(py(`_out = ${call}`, values)) as WorkerResult;
+  }
+}
+
 async function handle(request: WorkerRequest): Promise<void> {
   try {
     let result: WorkerResult = null;
@@ -151,6 +195,10 @@ async function handle(request: WorkerRequest): Promise<void> {
       await ensurePackagesFor(request.pipeline);
       result = runTrain(request);
       post({ type: 'result', id: request.id, result });
+      return;
+    }
+    if (request.type === 'call') {
+      post({ type: 'result', id: request.id, result: await runCall(request) });
       return;
     }
     if (request.type === 'openCsv') {
