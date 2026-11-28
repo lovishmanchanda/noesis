@@ -169,3 +169,30 @@ def test_a_closed_form_fit_is_labelled_a_replay(housing):
         update = of(events, "coef_update")[0]
         assert update["source"] == "replay" and update["intercept"] is not None
         assert of(events, "fit_progress") == []
+
+
+# --- lasso and decision tree --------------------------------------------------------------------
+def test_lasso_reports_its_coefficients_like_the_other_linear_models(housing):
+    result, events = train(housing, {"algorithm": "lasso", "alpha": 0.1})
+    update = of(events, "coef_update")[0]
+    assert update["coefficients"] and update["intercept"] is not None
+    assert result.ctx.models["n5"].algorithm == "lasso"
+
+
+def test_a_decision_tree_shows_its_tree_and_matches_a_plain_fit(housing):
+    from sklearn.tree import DecisionTreeRegressor
+
+    result, events = train(housing, {"algorithm": "decision_tree", "max_depth": 4})
+    assert of(events, "tree_started") and of(events, "tree_node_added") and of(events, "feature_importance")
+    fitted = result.ctx.models["n5"]
+    train_part = result.outputs["n5"].parts["train"]
+    columns = fitted.columns
+    plain = DecisionTreeRegressor(max_depth=4, min_samples_split=2, min_samples_leaf=1, criterion="squared_error", random_state=42)
+    plain.fit(train_part[columns], train_part["price"])
+    assert np.allclose(plain.predict(train_part[columns]), fitted.predict(train_part))
+    assert result.ctx.results["n5"]["fit"]["depth"] <= 4
+
+
+def test_a_decision_tree_without_detail_sends_no_tree_events(housing):
+    _, events = train(housing, {"algorithm": "decision_tree"}, viz="off")
+    assert of(events, "tree_started") == []

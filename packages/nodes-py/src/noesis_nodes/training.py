@@ -18,7 +18,7 @@ from sklearn import metrics as skm
 
 from .context import Ctx
 
-LIVE_ALGORITHMS = {"mlp", "random_forest", "gradient_boosting", "logistic_regression", "linear_regression", "ridge"}
+LIVE_ALGORITHMS = {"mlp", "random_forest", "gradient_boosting", "logistic_regression", "linear_regression", "ridge", "lasso", "decision_tree"}
 WEIGHT_CAP = 16  # the weight matrices sent for the picture are at most this wide and tall
 TREE_DEPTH_CAP = 6
 TREES_WITH_DETAIL = 3
@@ -264,6 +264,18 @@ def fit_linear(est: Any, x: pd.DataFrame, y: Any, vx: pd.DataFrame | None, vy: A
     return {"iterations": None if iterations is None else int(np.max(iterations))}
 
 
+# --- decision tree -----------------------------------------------------------------------------
+def fit_tree(est: Any, x: pd.DataFrame, y: Any, vx: pd.DataFrame | None, vy: Any, p: dict[str, Any], ctx: Ctx, node: str) -> dict[str, Any]:
+    ctx.emit("model_structure", {"node": node, "algorithm": "decision_tree", "features": x.shape[1]})
+    ctx.check_cancel()
+    est.fit(x, y)
+    if ctx.viz != "off":
+        _tree_events(est, list(x.columns), ctx, node, 0)
+        order = np.argsort(est.feature_importances_)[::-1][:30]
+        ctx.emit("feature_importance", {"node": node, "importances": [{"feature": x.columns[i], "value": _round(est.feature_importances_[i])} for i in order]})
+    return {"depth": int(est.get_depth()), "leaves": int(est.get_n_leaves())}
+
+
 TRAINERS = {
     "mlp": fit_mlp,
     "random_forest": fit_forest,
@@ -271,4 +283,6 @@ TRAINERS = {
     "logistic_regression": fit_linear,
     "linear_regression": fit_linear,
     "ridge": fit_linear,
+    "lasso": fit_linear,
+    "decision_tree": fit_tree,
 }

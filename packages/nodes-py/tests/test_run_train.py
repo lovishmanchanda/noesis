@@ -115,3 +115,31 @@ def test_a_diverging_network_is_reported_with_its_own_code(opened):
     steps = [*STEPS[:4], ("model", {"algorithm": "mlp", "epochs": 30, "early_stopping": False, "optimizer": "sgd", "learning_rate": 1e9}), STEPS[5]]
     outcome, _ = go(steps)
     assert outcome["status"] == "failed" and outcome["error"]["code"] == "E_NAN_LOSS"
+
+
+ALL_MODELS = [
+    ("linear_regression", "regression"), ("ridge", "regression"), ("lasso", "regression"),
+    ("logistic_regression", "classification"), ("naive_bayes", "classification"),
+    ("decision_tree", "regression"), ("decision_tree", "classification"),
+    ("random_forest", "regression"), ("random_forest", "classification"),
+    ("gradient_boosting", "regression"), ("gradient_boosting", "classification"),
+    ("knn", "regression"), ("knn", "classification"),
+    ("svm", "regression"), ("svm", "classification"),
+    ("mlp", "regression"), ("mlp", "classification"),
+]
+
+
+@pytest.mark.parametrize("algorithm,task", ALL_MODELS)
+def test_every_model_in_the_catalogue_trains_validates_and_scores(housing, algorithm, task):
+    from helpers import HOUSING_COLUMNS
+
+    columns = [dict(c, role="exclude" if c["name"] == "price" else "target" if c["name"] == "expensive" else c["role"]) for c in HOUSING_COLUMNS] if task == "classification" else None
+    session.reset()
+    session.open_csv(housing.to_csv(index=False).encode())
+    extra = {"epochs": 8, "hidden_layers": [4]} if algorithm == "mlp" else {"n_estimators": 10} if algorithm in ("random_forest", "gradient_boosting") else {}
+    steps = [*STEPS[:4], ("model", {"algorithm": algorithm, **extra}), ("validate", {"method": "holdout"})]
+    pipeline = make_pipeline(steps, task=task, columns=columns)
+    outcome = json.loads(session.run_train(json.dumps(pipeline), json.dumps(hashes_of(pipeline)), "r", "full", lambda _: None))
+    session.reset()
+    assert outcome["status"] == "succeeded", outcome
+    assert all(isinstance(v, float) for v in outcome["validation"].values() if v is not None)

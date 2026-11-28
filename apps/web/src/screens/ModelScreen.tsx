@@ -163,8 +163,8 @@ export function ModelScreen() {
         </section>
       )}
       <p className="muted small">
-        {MODELS.length} models are available in this version. Others, such as support vector
-        machines and nearest neighbours, arrive later.
+        {MODELS.length} models are available. Grouping rows (clustering) and time series arrive in a
+        later version.
       </p>
     </div>
   );
