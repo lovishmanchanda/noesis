@@ -77,6 +77,8 @@ Fourteen screens, in order. Each one unlocks when the one before it is done, and
 - Export: a model bundle (zip with the model, the preparation, a predict command, the model card, pinned library versions), a plain pandas and scikit-learn Python script that redoes every step and gives the same scores, a Jupyter notebook of the same code, and a model card. Predict for a new CSV or one typed row, on your computer.
 - Expert mode: copy the pipeline JSON, and check that the run reproduces (the model is trained again and the scores compared).
 
+**Help and safety nets:** a Help panel (what the splits mean, why the split comes first, the scores, overfitting, where your data lives); a skip link and focus that follows you to each screen's title; a numbers table under every training chart; a line at the top when something large is downloading for the first time; a message instead of a blank page if a screen fails to draw; a warning when NOESIS is open in a second tab or the browser's storage is nearly full; and plain messages when the browser cannot run the engine at all (no WebAssembly, no workers, an insecure address) or lacks isolation (Stop then restarts the engine, about a second).
+
 **Modes:** Guided (explanations, basic settings, all suggestions) and Expert (every setting, only warnings and above, free navigation). Light and dark themes.
 
 ## What it cannot do yet

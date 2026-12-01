@@ -131,6 +131,10 @@ export function Startup({
             />
           </div>
           <h2 className="mt">Or try a sample dataset</h2>
+          <p className="muted small">
+            New here? Pick Home prices. It takes you from a file to a tested model in a few minutes,
+            and the Help button explains each idea as you meet it.
+          </p>
           <div className="sample-grid">
             {samples.map((s) => (
               <button
