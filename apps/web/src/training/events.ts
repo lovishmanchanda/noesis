@@ -47,11 +47,22 @@ export interface CurvePoint {
 }
 export type CurveKind = 'loss' | 'score';
 
+/** A few real rows as they leave a step. */
+export interface SampleRows {
+  partition: string;
+  columns: string[];
+  rows: (string | number | boolean | null)[][];
+  totalColumns: number;
+  totalRows: number;
+}
+
 export interface VisualState {
   runId: string | null;
   status: 'idle' | 'running' | 'succeeded' | 'failed' | 'cancelled';
   vizLevel: string;
   nodes: NodeView[];
+  /** The first rows after each step, by step id. */
+  samples: Record<string, SampleRows>;
   algorithm: string | null;
   structure: Structure | null;
   /** What the curve measures: a loss (lower is better) or a score (higher is better). */
@@ -82,6 +93,7 @@ export function emptyVisual(): VisualState {
     status: 'idle',
     vizLevel: 'full',
     nodes: [],
+    samples: {},
     algorithm: null,
     structure: null,
     curveKind: null,
@@ -144,6 +156,17 @@ export function applyEvent(state: VisualState, e: TrainingEvent): VisualState {
         n.status = d['cacheHit'] ? 'cached' : 'done';
         n.durationMs = num(d['durationMs']) ?? 0;
       }
+      break;
+    }
+    case 'sample_rows': {
+      if (e.node && Array.isArray(d['columns']) && Array.isArray(d['rows']))
+        state.samples[e.node] = {
+          partition: String(d['partition'] ?? 'train'),
+          columns: d['columns'] as string[],
+          rows: d['rows'] as SampleRows['rows'],
+          totalColumns: num(d['totalColumns']) ?? (d['columns'] as string[]).length,
+          totalRows: num(d['totalRows']) ?? (d['rows'] as unknown[]).length,
+        };
       break;
     }
     case 'node_failed': {

@@ -21,7 +21,7 @@ import {
   useTraining,
   type Pacing,
 } from '../training/store';
-import type { VisualState } from '../training/events';
+import type { SampleRows, VisualState } from '../training/events';
 import type { RunRecord } from '../runs/records';
 
 const PACING: [Pacing, string][] = [
@@ -30,32 +30,122 @@ const PACING: [Pacing, string][] = [
   ['step', 'Step'],
 ];
 
+const cell = (v: string | number | boolean | null): string =>
+  v === null ? '' : typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : String(v);
+
+/** The first rows after one step, with the columns that step added marked. */
+function RowsTable({
+  name,
+  sample,
+  before,
+}: {
+  name: string;
+  sample: SampleRows;
+  before: string[] | null;
+}) {
+  const fresh = new Set(before ? sample.columns.filter((c) => !before.includes(c)) : []);
+  return (
+    <div className="sample-rows">
+      <p className="muted small">
+        The first {sample.rows.length} of {sample.totalRows.toLocaleString('en-GB')}{' '}
+        {sample.partition === 'train' ? 'training ' : ''}rows after “{name}”
+        {sample.totalColumns > sample.columns.length
+          ? `, showing ${sample.columns.length} of ${sample.totalColumns} columns`
+          : ''}
+        .{fresh.size > 0 ? ' Columns this step added are marked.' : ''}
+      </p>
+      <div className="table-wrap">
+        <table className="data-table">
+          <thead>
+            <tr>
+              {sample.columns.map((c) => (
+                <th key={c} scope="col" className={fresh.has(c) ? 'added' : ''}>
+                  {c}
+                  {fresh.has(c) && <span className="sr-only"> (added by this step)</span>}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {sample.rows.map((row, i) => (
+              <tr key={i}>
+                {row.map((v, j) => (
+                  <td key={j} className="mono">
+                    {cell(v)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function Strip({ visual }: { visual: VisualState }) {
   const project = useProject();
+  const [open, setOpen] = useState<string | null>(null);
   const types = new Map(buildTrainingPipeline(project).pipeline.nodes.map((n) => [n.id, n.type]));
   if (visual.nodes.length === 0) return null;
+  const label = (id: string, known: string): string => {
+    const type = (known || types.get(id) || '') as NodeType;
+    return type ? nodeSpec(type).label : id;
+  };
+  const withRows = visual.nodes.filter((n) => visual.samples[n.id]);
+  const shown = open && visual.samples[open] ? open : null;
+  const previous = shown ? withRows[withRows.findIndex((n) => n.id === shown) - 1] : undefined;
   return (
-    <ol className="strip" aria-label="Steps of this run">
-      {visual.nodes.map((n) => {
-        const type = (n.type || types.get(n.id) || '') as NodeType;
-        return (
-          <li key={n.id} className={`strip-node ${n.status}`}>
-            <span className="strip-name">{type ? nodeSpec(type).label : n.id}</span>
-            <span className="small muted">
-              {n.status === 'cached'
-                ? 'reused'
-                : n.status === 'running'
-                  ? 'working…'
-                  : n.status === 'failed'
-                    ? 'stopped'
-                    : n.status === 'done'
-                      ? `${Math.round(n.durationMs ?? 0)} ms`
-                      : 'waiting'}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
+    <div className="stack">
+      <ol className="strip" aria-label="Steps of this run">
+        {visual.nodes.map((n) => {
+          const name = label(n.id, n.type);
+          const inner = (
+            <>
+              <span className="strip-name">{name}</span>
+              <span className="small muted">
+                {n.status === 'cached'
+                  ? 'reused'
+                  : n.status === 'running'
+                    ? 'working…'
+                    : n.status === 'failed'
+                      ? 'stopped'
+                      : n.status === 'done'
+                        ? `${Math.round(n.durationMs ?? 0)} ms`
+                        : 'waiting'}
+              </span>
+            </>
+          );
+          return (
+            <li key={n.id} className={`strip-node ${n.status}${shown === n.id ? ' open' : ''}`}>
+              {visual.samples[n.id] ? (
+                <button
+                  type="button"
+                  className="strip-button"
+                  aria-expanded={shown === n.id}
+                  title="Show the first rows after this step"
+                  onClick={() => setOpen(shown === n.id ? null : n.id)}
+                >
+                  {inner}
+                </button>
+              ) : (
+                inner
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {shown && visual.samples[shown] && (
+        <RowsTable
+          name={label(shown, visual.nodes.find((n) => n.id === shown)?.type ?? '')}
+          sample={visual.samples[shown]}
+          before={previous ? (visual.samples[previous.id]?.columns ?? null) : null}
+        />
+      )}
+      {withRows.length > 0 && !shown && (
+        <p className="muted small">Click a step to see the first rows after it.</p>
+      )}
+    </div>
   );
 }
 

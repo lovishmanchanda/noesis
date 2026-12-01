@@ -143,3 +143,33 @@ def test_every_model_in_the_catalogue_trains_validates_and_scores(housing, algor
     session.reset()
     assert outcome["status"] == "succeeded", outcome
     assert all(isinstance(v, float) for v in outcome["validation"].values() if v is not None)
+
+
+def test_each_preparation_step_shows_a_few_real_rows_as_they_leave_it(opened):
+    _, events = go()
+    samples = {e["node"]: e["data"] for e in events if e["type"] == "sample_rows"}
+    assert set(samples) == {"n0", "n1", "n2", "n3", "n4"}, "every step before the model, and none after"
+    assert len(samples["n0"]["rows"]) == 8 and samples["n0"]["partition"] == "all"
+    assert samples["n1"]["partition"] == "train" and samples["n1"]["totalRows"] == 420
+    assert "city" in samples["n1"]["columns"] and "city=Bath" not in samples["n1"]["columns"]
+    assert any(c.startswith("city=") for c in samples["n3"]["columns"]), "the encoder added its columns"
+    assert samples["n4"]["totalColumns"] >= len(samples["n4"]["columns"])
+    assert len(samples["n3"]["columns"]) <= 12
+    json.dumps(events, allow_nan=False)  # empty cells arrive as null, never NaN
+
+
+def test_no_rows_are_sent_when_detail_is_off(opened):
+    _, events = go(viz="off")
+    assert not [e for e in events if e["type"] == "sample_rows"]
+
+
+def test_steps_loaded_from_the_cache_show_their_rows_too(opened):
+    pipeline = make_pipeline(STEPS)
+    hashes = hashes_of(pipeline)
+    session.run_early(json.dumps(make_pipeline(STEPS[:4])), json.dumps(hashes))
+    sent: list[dict] = []
+    session.run_train(json.dumps(pipeline), json.dumps(hashes), "run_2", "full", lambda text: sent.append(json.loads(text)))
+    cached = [e for e in sent if e["type"] == "node_finished" and e["data"]["cacheHit"]]
+    assert cached, "the last preparation step should have been reused"
+    shown = {e["node"] for e in sent if e["type"] == "sample_rows"}
+    assert {e["node"] for e in cached} <= shown
