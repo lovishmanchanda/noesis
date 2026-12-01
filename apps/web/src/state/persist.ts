@@ -2,6 +2,7 @@ import type { ScreenId } from '../screens';
 import { getOpenFile, openFile } from './actions';
 import { initialProject, useProject, type ProjectState } from './project';
 import { browserKv, type Kv } from './storage';
+import { refreshStorageUse, requestPersistence } from './meter';
 import { useUi } from './ui';
 import { create } from 'zustand';
 
@@ -70,6 +71,8 @@ export async function saveNow(): Promise<void> {
     }
     await kv.set(PROJECT_KEY, saved);
     useSave.setState({ status: 'saved', at: saved.savedAt });
+    void requestPersistence();
+    void refreshStorageUse();
   } catch {
     useSave.setState({ status: 'error' });
   }

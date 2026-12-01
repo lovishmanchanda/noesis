@@ -3,6 +3,7 @@ import markUrl from '../assets/noesis-mark.png';
 import { LoadingCard } from '../components/Loading';
 import { Notice } from '../components/ui';
 import { useEngine } from '../state/engine';
+import { currentSupport } from '../state/support';
 import type { SavedProject } from '../state/persist';
 
 export interface SampleInfo {
@@ -41,9 +42,10 @@ export function Startup({
   const input = useRef<HTMLInputElement>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
+  const support = currentSupport();
   useEffect(() => {
-    void start();
-  }, [start]);
+    if (!support.blocking) void start();
+  }, [start, support.blocking]);
 
   const ready = phase === 'ready';
   return (
@@ -57,7 +59,16 @@ export function Startup({
           Train and check machine learning models from a CSV file, step by step. Everything runs on
           this computer.
         </p>
-        <LoadingCard progress={progress} error={error} onRetry={() => void start()} />
+        {support.blocking ? (
+          <Notice kind="error">{support.blocking}</Notice>
+        ) : (
+          <LoadingCard progress={progress} error={error} onRetry={() => void start()} />
+        )}
+        {support.warnings.map((w) => (
+          <Notice key={w} kind="warn">
+            {w}
+          </Notice>
+        ))}
         {message && <Notice kind="error">{message}</Notice>}
         <section className="startup-actions">
           {saved && (
