@@ -1,4 +1,5 @@
 import { CancelledError } from '@noesis/engine-client';
+import { paramSpecs } from '@noesis/registry';
 import { nodeHashes } from '@noesis/schema';
 import { buildTrainingPipeline } from '../pipeline/build';
 import {
@@ -32,9 +33,21 @@ export function preflight(): { guard: Guard; problem: string | null } {
     (output?.columns ?? []).filter((c) => (project.roles[c.name] ?? 'feature') === 'feature')
       .length,
   );
-  const epochs = project.model.params['epochs']?.value;
-  const guard = memoryGuard(rows, columns, project.model.algorithm, {
-    ...(typeof epochs === 'number' ? { epochs } : {}),
+  const task = project.goal === 'category' ? 'classification' : 'regression';
+  const specs = paramSpecs('model', project.model.algorithm, task);
+  const setting = (name: string): number | undefined => {
+    const value = project.model?.params[name]?.value ?? specs[name]?.default;
+    return typeof value === 'number' ? value : undefined;
+  };
+  const algorithm = project.model.algorithm;
+  const epochs = setting('epochs');
+  const trees = setting('n_estimators');
+  const depth = setting('max_depth');
+  const guard = memoryGuard(rows, columns, algorithm, {
+    ...(epochs !== undefined ? { epochs } : {}),
+    ...(algorithm === 'random_forest' && trees !== undefined ? { trees } : {}),
+    ...(algorithm === 'gradient_boosting' && trees !== undefined ? { rounds: trees } : {}),
+    ...(algorithm === 'gradient_boosting' && depth !== undefined ? { depth } : {}),
     ...(project.validation.method !== 'holdout' ? { folds: project.validation.k } : {}),
   });
   return { guard, problem: issues[0]?.message ?? guard.blocking };

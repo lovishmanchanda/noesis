@@ -25,9 +25,11 @@
     "clean:deep": "node scripts/clean.mjs --deep",
     "prepare:engine": "node scripts/prepare-engine.mjs",
     "dev": "node scripts/prepare-engine.mjs && pnpm --filter @noesis/web dev",
-    "build:web": "node scripts/prepare-engine.mjs && pnpm --filter @noesis/web build"
+    "build:web": "node scripts/prepare-engine.mjs && pnpm --filter @noesis/web build",
+    "e2e": "PLAYWRIGHT_BROWSERS_PATH=./.local/browsers playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@types/node": "^26.6.6",
     "eslint": "^10.14.0",
     "json-schema-to-typescript": "^16.0.0",

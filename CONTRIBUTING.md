@@ -50,6 +50,15 @@ pnpm --filter @noesis/schema generate   # regenerate types after changing the JS
 
 CI runs the same checks.
 
+## End-to-end tests
+
+`pnpm e2e` builds the site, serves it with the headers it ships with, and drives it in Chromium, Firefox and WebKit (the engine of Safari) with Playwright: the start screen, the help panel, the whole flow from a sample to an exported model, Stop, and an empty file. The browsers are large, so they live inside the project folder and git ignores them. Install them once, and delete them when you are done:
+
+```bash
+PLAYWRIGHT_BROWSERS_PATH=./.local/browsers pnpm exec playwright install chromium firefox webkit
+rm -rf .local/browsers
+```
+
 ## After every phase
 
 Everything the project produces stays inside the repository folder. After each phase is merged:

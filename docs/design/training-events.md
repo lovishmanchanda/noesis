@@ -278,6 +278,16 @@ Every other algorithm trains with the lifecycle events only. Decisions made whil
 
 The golden logs the tests read are in `fixtures/events/`, recorded by `fixtures/events/generate.py`.
 
+## Built in Phase 5
+
+| Event | What the engine sends |
+|---|---|
+| `sample_rows` | After each step before the model (including steps loaded from the cache), when the detail level is not `off`: `stage: "output"`, `partition` (`all` before the split, `train` after), `columns` (up to 12), `rows` (up to 8), `totalColumns` and `totalRows`. The page keeps the latest per step; clicking a step in the strip shows the rows and marks the columns that step added. The `input` stage is not sent, because a step's input is the previous step's output. |
+| Lasso | `coef_update`, and `fit_progress` for its solver steps (it uses the same loop as logistic regression) |
+| Decision tree | `model_structure`, the tree replayed with `tree_started`, `tree_node_added` and `tree_finished`, and `feature_importance` |
+
+Nearest neighbours, support vector machines and naive Bayes train in one step with the lifecycle events only; the Train screen says so.
+
 ## Open items
 
 - Which algorithms are `live` and which are `replay`: drafted in [engine-choice.md](../architecture/engine-choice.md). Confirmed in the spike for the neural net, forest, XGBoost, K-means. Not yet tested: logistic regression, SVM, KNN, single trees, DBSCAN, hierarchical.
