@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import markUrl from '../../../../brand/noesis-mark.png';
+import markUrl from '../assets/noesis-mark.png';
 import { LoadingCard } from '../components/Loading';
 import { Notice } from '../components/ui';
 import { useEngine } from '../state/engine';

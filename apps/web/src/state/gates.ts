@@ -17,6 +17,8 @@ export function blockedReason(
       return undefined;
     case 'data':
       if (!p.dataset) return 'Add a CSV file first.';
+      if (p.dataset.profile.rows === 0)
+        return 'The file has no rows of data. Check that it is a CSV with a header line.';
       if (p.dataset.profile.columnCount < 2)
         return 'The file needs at least 2 columns. Check the separator.';
       if (p.dataset.profile.rows < 50) return 'The file needs at least 50 rows.';

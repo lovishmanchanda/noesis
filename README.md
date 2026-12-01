@@ -4,14 +4,15 @@
 
 A browser-based, no-code way to do what people usually do in notebooks: load a CSV, clean it, train a model, check it honestly, and export it. Your data stays on your computer. Suggestions for the next step come from explicit, explainable rules, and training is shown live as it happens.
 
-**Status:** the design is written down and the first two build phases are done: the pipeline validator and the Python steps (Phase 0), and the web app with its first five screens (Phase 1: start, project, data, target, tidy and split, with autosave). Exploring, cleaning, modelling and exporting come next; see the [roadmap](docs/planning/roadmap.md).
+**Status:** the first five build phases are done: foundations, data in, prepare, train and finish, then a hardening pass. You can take a CSV through all fourteen screens to an exported model and predictions. Cross-browser testing, accessibility work and first-use help are still to come. **[What it does and what it cannot do yet](docs/capabilities.md)** lists the workflow, the features, the eleven models and the limits.
 
-## What it will do
+## What it does
 
 - A guided wizard from CSV to exported model, with an Expert mode for people who want every parameter.
-- Everything runs locally in the browser (Python in WebAssembly). An optional local companion program adds speed, GPU use and larger files.
-- Leakage protection built in: steps that learn from data cannot see the test rows, and the test set can be used once per model.
-- Live training views that match what the algorithm is really doing (neural net layers, tree growth, ensembles, cluster centres).
+- Everything runs locally in the browser (Python in WebAssembly); nothing is uploaded. An optional local companion program is planned for speed, GPU use and larger files.
+- Leakage protection built in: steps that learn from data cannot see the test rows, and every opening of the test set is logged.
+- Live training views that match what the algorithm is really doing (neural network layers, tree growth, ensembles).
+- Exports the model, a plain Python script, a notebook and a model card, and predicts for new rows on your computer.
 - Reproducible: every result is tied to a hash of the data, the settings and the engine version.
 
 ## Where things are
@@ -21,7 +22,8 @@ A browser-based, no-code way to do what people usually do in notebooks: load a C
 | [docs/](docs/README.md) | Design documents, architecture decisions, research and the roadmap. Start with the index. |
 | [experiments/engine-spike/](experiments/engine-spike/README.md) | The experiment that tested running Python in the browser, with results |
 | [packages/schema/](packages/schema) | The pipeline JSON Schema |
-| `packages/*`, `apps/web` | Product code (being built, see the roadmap) |
+| [docs/capabilities.md](docs/capabilities.md) | What the tool does and does not do today |
+| `packages/*`, `apps/web` | Product code |
 | [brand/](brand/README.md) | Logo mark and colour notes |
 | [scripts/](scripts) | Repository tooling (link checker) |
 

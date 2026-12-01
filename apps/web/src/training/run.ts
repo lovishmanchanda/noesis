@@ -73,7 +73,8 @@ export async function startTraining(label?: string): Promise<RunRecord> {
   const viz =
     useTraining.getState().viz === 'light' && rows <= 50_000 ? 'light' : useTraining.getState().viz;
   const runId = newRunId();
-  const number = useRuns.getState().runs.length + 1;
+  // Number the models that trained, so failed and stopped attempts do not use up numbers.
+  const number = useRuns.getState().runs.filter((r) => r.status === 'succeeded').length + 1;
   const started = startedRecord({
     runId,
     pipeline,

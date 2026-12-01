@@ -83,7 +83,7 @@ A helper above the algorithm list:
 
 - **Overview:** number of clusters, size of each, share of rows.
 - **Profile per cluster:** for each feature, the cluster's mean compared with the overall mean as a standardised difference, with the top distinguishing features listed first in plain words ("higher income, much lower age").
-- **Names:** the user can type a name for each cluster ("budget buyers"). Names are stored with the run. No AI is used; names come from the user.
+- **Names:** the user can type a name for each cluster ("budget buyers"). Names are stored with the run, and they come from the user.
 - **Projection:** 2D scatter (PCA) coloured by cluster, using the shared `projection_ready` points.
 - **Representative rows:** the rows closest to each centre, so the user can look at real examples.
 - **Silhouette plot** per cluster, and a **dendrogram** for hierarchical clustering.

@@ -2,7 +2,7 @@
 
 Companion to [pipeline-schema.md](pipeline-schema.md) and [param-definitions.md](param-definitions.md).
 
-The rule engine produces the "next best step" suggestions. It contains no AI: it is a set of explicit, readable rules that look at the data profile, the pipeline graph and the run results, and return suggestions the user can apply or dismiss.
+The rule engine produces the "next best step" suggestions. It is a set of explicit, readable rules that look at the data profile, the pipeline graph and the run results, and return suggestions the user can apply or dismiss.
 
 ## Principles
 

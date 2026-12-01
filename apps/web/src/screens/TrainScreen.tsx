@@ -115,6 +115,32 @@ function Picture({ visual }: { visual: VisualState }) {
       </div>
     );
   }
+  if (algorithm === 'decision_tree') {
+    const first = visual.trees[0] ?? [];
+    return (
+      <div className="train-grid">
+        <div>
+          <h3>The tree</h3>
+          <div className="scroll-x">
+            <TreeView nodes={first} summary={visual.treeSummary[0]} />
+          </div>
+        </div>
+        {visual.importances && (
+          <div>
+            <h3>Which columns it relies on</h3>
+            <Bars items={visual.importances} signed={false} label="Column importance" />
+          </div>
+        )}
+      </div>
+    );
+  }
+  if (algorithm === 'knn' || algorithm === 'svm' || algorithm === 'naive_bayes')
+    return (
+      <p className="muted">
+        This model trains in one step, so there is nothing to watch. Its scores appear when it
+        finishes, and the Explain screen shows what it relies on.
+      </p>
+    );
   if (algorithm === 'gradient_boosting')
     return (
       <div className="train-grid">

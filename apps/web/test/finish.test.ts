@@ -186,3 +186,17 @@ describe('engine messages', () => {
     ).toBe("The new data has no column 'area'");
   });
 });
+
+describe('the Data screen gate', () => {
+  it('says plainly when a file has no rows of data', () => {
+    const p = project();
+    const empty = {
+      ...p,
+      dataset: p.dataset && {
+        ...p.dataset,
+        profile: { ...p.dataset.profile, rows: 0, columnCount: 1 },
+      },
+    };
+    expect(blockedReason('data', empty, [])).toMatch(/no rows of data/);
+  });
+});

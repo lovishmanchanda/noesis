@@ -1,7 +1,8 @@
 import { NODE_INFO } from '@noesis/registry';
 import { rankOf } from '@noesis/rules';
 import {
-  validatePipeline,
+  validateGraph,
+  validateParams,
   type Issue,
   type NOESISPipeline,
   type Param,
@@ -12,6 +13,15 @@ import { METRIC_OF_GOAL, TASK_OF_GOAL } from './guess';
 
 type Params = PipelineNode['params'];
 const user = (value: Param['value']): Param => ({ value, source: 'user' });
+
+/**
+ * The app builds its own pipelines, so their shape is right by construction (the tests check it
+ * against the JSON Schema). Only the rules that depend on the choices are checked while running.
+ */
+const checkPipeline = (pipeline: NOESISPipeline): Issue[] => [
+  ...validateGraph(pipeline),
+  ...validateParams(pipeline),
+];
 
 export interface Built {
   pipeline: NOESISPipeline;
@@ -94,7 +104,7 @@ export function buildEarlyPipeline(project: ProjectState): Built {
     task: { type: TASK_OF_GOAL[goal], primaryMetric: project.metric ?? METRIC_OF_GOAL[goal] },
     nodes: nodes as NOESISPipeline['nodes'],
   };
-  return { pipeline, issues: validatePipeline(pipeline).issues };
+  return { pipeline, issues: checkPipeline(pipeline) };
 }
 
 /**
@@ -122,5 +132,5 @@ export function buildTrainingPipeline(project: ProjectState): Built {
       params: { method: user(method), ...(method === 'holdout' ? {} : { k: user(k) }) },
     });
   }
-  return { pipeline, issues: validatePipeline(pipeline).issues };
+  return { pipeline, issues: checkPipeline(pipeline) };
 }
