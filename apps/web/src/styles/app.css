@@ -1249,3 +1249,17 @@ dialog.help::backdrop {
   margin: 0;
   color: var(--text-secondary);
 }
+
+.chart-table {
+  margin-top: var(--space-2);
+}
+.chart-table summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+@media (max-height: 560px) {
+  .bottom-bar {
+    position: static;
+  }
+}

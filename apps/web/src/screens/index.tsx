@@ -1,4 +1,5 @@
 import { Suspense, lazy, type ReactNode } from 'react';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import type { ScreenId } from '../screens';
 import { DataScreen } from './DataScreen';
 import { ProjectScreen } from './ProjectScreen';
@@ -106,5 +107,9 @@ export function renderScreen(
   samples: SampleInfo[],
   onSample: (s: SampleInfo) => Promise<void>,
 ): ReactNode {
-  return <Suspense fallback={<Loading />}>{choose(id, samples, onSample)}</Suspense>;
+  return (
+    <ErrorBoundary key={id}>
+      <Suspense fallback={<Loading />}>{choose(id, samples, onSample)}</Suspense>
+    </ErrorBoundary>
+  );
 }

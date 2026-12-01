@@ -64,3 +64,44 @@ describe('the help text', () => {
     for (const h of HELP) expect(h.body.length).toBeGreaterThan(80);
   });
 });
+
+describe('the chart table', () => {
+  it('lines the series up by step and keeps the last rows', async () => {
+    const { tableRows } = await import('../src/components/train/CurveChart');
+    const rows = tableRows(
+      [
+        {
+          name: 'Training',
+          className: 'train',
+          points: [
+            { x: 1, y: 3 },
+            { x: 2, y: 2 },
+            { x: 3, y: 1 },
+          ],
+        },
+        {
+          name: 'Validation',
+          className: 'val',
+          points: [
+            { x: 2, y: 2.5 },
+            { x: 3, y: 2 },
+          ],
+        },
+      ],
+      2,
+    );
+    expect(rows).toEqual([
+      { x: 2, values: [2, 2.5] },
+      { x: 3, values: [1, 2] },
+    ]);
+  });
+});
+
+describe('the error boundary', () => {
+  it('turns a thrown error into state, so a message is shown instead of a blank page', async () => {
+    const { ErrorBoundary } = await import('../src/components/ErrorBoundary');
+    expect(ErrorBoundary.getDerivedStateFromError(new Error('boom'))).toEqual({
+      error: new Error('boom'),
+    });
+  });
+});
