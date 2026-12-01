@@ -37,3 +37,7 @@ apps/web/dist/
 apps/web/public/pyodide/
 apps/web/public/engine/
 apps/web/public/samples/
+
+# Playwright output
+test-results/
+playwright-report/

@@ -66,7 +66,7 @@ Fourteen screens, in order. Each one unlocks when the one before it is done, and
 - **Scores:** the main score is RMSE for numbers and F1 for categories; MAE, R², accuracy, precision, recall, ROC AUC, PR AUC and log loss are also computed. Rules can suggest changing the main score (for example when classes are very uneven).
 - **Checking models:** one validation set, k-fold, or k-fold with equal class shares (stratified). The spread across folds is shown.
 - **Pacing:** Live, Slow motion and Step by step for the training picture; finished runs can be replayed.
-- **Guards:** a memory estimate before a run, a block on neural-network jobs that would take too long, and a warning for support vector machines above 20,000 rows.
+- **Guards:** before a run, an estimate of memory and time from measurements on tables of up to a million rows: a warning from a minute, a refusal from a quarter of an hour or when the browser would run out of memory ([guard-calibration.md](research/guard-calibration.md)).
 - **Runs:** every run is saved with its exact pipeline, settings, seed and file fingerprint; the last 50 plus any you mark "kept" are stored.
 
 **Suggestions (29 rules)** cover the file (few rows, duplicates, wrong separator), the target (uneven classes, one value only), columns (id-like, constant, mostly empty, skewed, many categories, near-copies of each other), the split, the model (neural network without scaling, a baseline first, a big file), results (overfitting, underfitting, loss that rises, learning rate), a class the model misses, and a test score far below validation.
@@ -98,7 +98,7 @@ Fourteen screens, in order. Each one unlocks when the one before it is done, and
 | **ONNX export, an HTML or PDF report, a fairness check** | after version 1 |
 | **Sharing a project with run history**, or working together | the project file carries choices only; runs stay on the device |
 | **A canvas to draw the pipeline** | the wizard is first; the pipeline file already allows it |
-| **Firefox, Safari, phones and tablets** | built for Chrome and Edge on a computer; the others are not tested yet |
+| **Firefox, phones and tablets** | built for Chrome and Edge on a computer; Safari's engine passes the automatic tests, Firefox and touch devices are not tested yet |
 
 ## How the limits were measured
 

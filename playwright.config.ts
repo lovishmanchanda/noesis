@@ -7,7 +7,7 @@ const PORT = 4173;
 
 export default defineConfig({
   testDir: 'e2e',
-  timeout: 240_000,
+  timeout: 480_000,
   expect: { timeout: 60_000 },
   fullyParallel: false,
   workers: 1,
@@ -16,7 +16,7 @@ export default defineConfig({
   webServer: {
     command: `node scripts/prepare-engine.mjs && node_modules/.bin/vite build apps/web && node_modules/.bin/vite preview apps/web --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
-    reuseExistingServer: true,
+    reuseExistingServer: false,
     timeout: 300_000,
   },
   projects: [

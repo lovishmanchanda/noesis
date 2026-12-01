@@ -231,6 +231,8 @@ input[type='number'] {
   min-width: 0;
   overflow-y: auto;
   padding: var(--space-4) var(--space-5);
+  /* Keep a focused or scrolled-to control clear of the sticky Back and Next bar. */
+  scroll-padding-bottom: 6rem;
 }
 .main > * {
   max-width: 960px;
@@ -256,7 +258,8 @@ input[type='number'] {
   margin: var(--space-1) 0 var(--space-4);
 }
 .screen {
-  flex: 1;
+  /* Never shrink below the content, or it spills over the Back and Next bar instead of scrolling. */
+  flex: 1 0 auto;
   min-height: 240px;
 }
 .bottom-bar {
