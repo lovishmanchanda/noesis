@@ -1282,3 +1282,9 @@ dialog.help::backdrop {
   color: var(--accent-text, var(--text-primary));
   box-shadow: inset 0 -2px 0 var(--accent-fill);
 }
+
+/* A second-level heading drawn at the size of a third-level one, where no third level is needed. */
+.h-sub {
+  font-size: 15px;
+  margin: var(--space-3) 0 var(--space-1);
+}

@@ -54,7 +54,7 @@ function RowsTable({
           : ''}
         .{fresh.size > 0 ? ' Columns this step added are marked.' : ''}
       </p>
-      <div className="table-wrap">
+      <div className="table-wrap" tabIndex={0} role="region" aria-label="First rows after a step">
         <table className="data-table">
           <thead>
             <tr>
@@ -191,13 +191,13 @@ function Picture({ visual }: { visual: VisualState }) {
           {curve}
         </div>
         <div>
-          <h3>The first tree</h3>
-          <div className="scroll-x">
+          <h2 className="h-sub">The first tree</h2>
+          <div className="scroll-x" tabIndex={0} role="region" aria-label="The tree, scrollable">
             <TreeView nodes={first} summary={visual.treeSummary[0]} />
           </div>
           {visual.importances && (
             <>
-              <h3>Which columns it relies on</h3>
+              <h2 className="h-sub">Which columns it relies on</h2>
               <Bars items={visual.importances} signed={false} label="Column importance" />
             </>
           )}
@@ -210,14 +210,14 @@ function Picture({ visual }: { visual: VisualState }) {
     return (
       <div className="train-grid">
         <div>
-          <h3>The tree</h3>
-          <div className="scroll-x">
+          <h2 className="h-sub">The tree</h2>
+          <div className="scroll-x" tabIndex={0} role="region" aria-label="The tree, scrollable">
             <TreeView nodes={first} summary={visual.treeSummary[0]} />
           </div>
         </div>
         {visual.importances && (
           <div>
-            <h3>Which columns it relies on</h3>
+            <h2 className="h-sub">Which columns it relies on</h2>
             <Bars items={visual.importances} signed={false} label="Column importance" />
           </div>
         )}
@@ -237,7 +237,7 @@ function Picture({ visual }: { visual: VisualState }) {
         {curve}
         {visual.importances && (
           <div>
-            <h3>Which columns it relies on</h3>
+            <h2 className="h-sub">Which columns it relies on</h2>
             <Bars items={visual.importances} signed={false} label="Column importance" />
           </div>
         )}
@@ -256,7 +256,7 @@ function Picture({ visual }: { visual: VisualState }) {
         )}
         {visual.coefficients ? (
           <>
-            <h3>How much each column pushes the prediction</h3>
+            <h2 className="h-sub">How much each column pushes the prediction</h2>
             <Bars
               items={visual.coefficients.coefficients}
               signed

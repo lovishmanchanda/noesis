@@ -100,3 +100,35 @@ describe('the weight of the page', () => {
     }
   });
 });
+
+describe('accessibility rules the screens must keep', () => {
+  const sources = fs
+    .readdirSync(path.join(web, 'src'), { recursive: true })
+    .map(String)
+    .filter((f) => f.endsWith('.tsx'));
+
+  it('lets keyboard users reach every scrolling table, and names it', () => {
+    for (const file of sources) {
+      const code = read(`src/${file}`);
+      expect(code, file).not.toMatch(/className="table-wrap">/);
+      expect(code, file).not.toMatch(/className="scroll-x">/);
+    }
+  });
+
+  it('gives every table header cell some text', () => {
+    for (const file of sources)
+      expect(read(`src/${file}`), file).not.toMatch(/<th\s*\/>|<th><\/th>/);
+  });
+
+  it('names every progress bar', () => {
+    for (const file of sources) {
+      for (const [tag] of read(`src/${file}`).matchAll(/<[^>]*role="progressbar"[^>]*>/g))
+        expect(tag, file).toMatch(/aria-label/);
+    }
+  });
+
+  it('has one main landmark on the start screen and the shell', () => {
+    expect(read('src/screens/Startup.tsx')).toMatch(/<main className="startup-inner">/);
+    expect(read('src/components/Shell.tsx')).toMatch(/<main\b/);
+  });
+});

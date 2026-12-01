@@ -124,7 +124,12 @@ export function MissingScreen() {
           can continue.
         </p>
       )}
-      <div className="table-wrap">
+      <div
+        className="table-wrap"
+        tabIndex={0}
+        role="region"
+        aria-label="Columns with empty or extreme values"
+      >
         <table className="data-table">
           <thead>
             <tr>

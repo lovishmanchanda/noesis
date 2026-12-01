@@ -122,7 +122,12 @@ export function FeaturesScreen() {
         {text.length === 0 ? (
           <p className="muted">No text columns reach the model.</p>
         ) : (
-          <div className="table-wrap">
+          <div
+            className="table-wrap"
+            tabIndex={0}
+            role="region"
+            aria-label="Columns and how they are turned into numbers"
+          >
             <table className="data-table">
               <thead>
                 <tr>

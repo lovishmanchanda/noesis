@@ -96,7 +96,12 @@ export function LineChart({
       </svg>
       <details className="chart-table">
         <summary>Show the numbers</summary>
-        <div className="table-wrap">
+        <div
+          className="table-wrap"
+          tabIndex={0}
+          role="region"
+          aria-label="The numbers behind the chart"
+        >
           <table className="data-table">
             <caption className="sr-only">{label}</caption>
             <thead>

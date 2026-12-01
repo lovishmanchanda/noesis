@@ -50,7 +50,7 @@ export function Startup({
   const ready = phase === 'ready';
   return (
     <div className="startup">
-      <div className="startup-inner">
+      <main className="startup-inner">
         <header className="startup-brand">
           <img src={markUrl} alt="" width={56} height={32} />
           <h1 className="wordmark big">NOESIS</h1>
@@ -153,7 +153,7 @@ export function Startup({
             <p className="muted small">The buttons turn on when the engine is ready.</p>
           )}
         </section>
-      </div>
+      </main>
     </div>
   );
 }

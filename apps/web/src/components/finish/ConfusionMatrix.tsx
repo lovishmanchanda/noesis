@@ -4,7 +4,7 @@
  */
 export function ConfusionMatrix({ classes, matrix }: { classes: string[]; matrix: number[][] }) {
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" tabIndex={0} role="region" aria-label="Confusion matrix">
       <table
         className="confusion"
         aria-label="Actual classes (rows) against predicted classes (columns)"

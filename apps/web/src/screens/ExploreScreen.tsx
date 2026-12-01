@@ -65,7 +65,12 @@ export function ExploreScreen() {
           {hasCorr ? ' and how closely it moves with what you want to predict' : ''}. A long bar in
           the last column is a strong hint, and a bar that is almost full is worth a second look.
         </p>
-        <div className="table-wrap">
+        <div
+          className="table-wrap"
+          tabIndex={0}
+          role="region"
+          aria-label="Columns of the training rows"
+        >
           <table className="data-table">
             <thead>
               <tr>

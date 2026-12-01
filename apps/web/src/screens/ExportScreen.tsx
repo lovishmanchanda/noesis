@@ -99,7 +99,7 @@ function Predict({ runId }: { runId: string }) {
             Predicted <strong>{result.rows.toLocaleString('en-GB')}</strong> rows from {result.from}
             .
           </p>
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="The first predictions">
             <table className="data-table">
               <thead>
                 <tr>
