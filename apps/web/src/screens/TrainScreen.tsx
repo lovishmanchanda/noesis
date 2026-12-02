@@ -224,7 +224,17 @@ function Picture({ visual }: { visual: VisualState }) {
       </div>
     );
   }
-  if (algorithm === 'knn' || algorithm === 'svm' || algorithm === 'naive_bayes')
+  if (
+    algorithm === 'knn' ||
+    algorithm === 'svm' ||
+    algorithm === 'naive_bayes' ||
+    algorithm === 'adaboost' ||
+    algorithm === 'lightgbm' ||
+    algorithm === 'bagging' ||
+    algorithm === 'voting' ||
+    algorithm === 'stacking' ||
+    algorithm === 'hist_gradient_boosting'
+  )
     return (
       <p className="muted">
         This model trains in one step, so there is nothing to watch. Its scores appear when it

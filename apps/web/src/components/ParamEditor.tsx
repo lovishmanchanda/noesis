@@ -26,7 +26,9 @@ export function ParamEditor({
         {value === null || value === undefined ? <option value="">not set</option> : null}
         {(spec.options ?? []).map((o) => (
           <option key={String(o)} value={String(o)}>
-            {String(o)}
+            {spec.optionNames?.[String(o)]
+              ? `${String(o)} · ${spec.optionNames[String(o)]}`
+              : String(o)}
           </option>
         ))}
       </select>
@@ -56,6 +58,36 @@ export function ParamEditor({
         style={{ width: 100 }}
       />
     );
+  if (spec.type === 'strings' && spec.options) {
+    const chosen = Array.isArray(value) ? (value as string[]) : [];
+    return (
+      <fieldset id={id} className="checks" disabled={off}>
+        {spec.options.map((o) => {
+          const name = String(o);
+          return (
+            <label key={name} className="row">
+              <input
+                type="checkbox"
+                checked={chosen.includes(name)}
+                onChange={(e) =>
+                  onChange(
+                    e.target.checked
+                      ? [
+                          ...(spec.options as string[]).filter(
+                            (x) => chosen.includes(x) || x === name,
+                          ),
+                        ]
+                      : chosen.filter((x) => x !== name),
+                  )
+                }
+              />{' '}
+              {name.replaceAll('_', ' ')}
+            </label>
+          );
+        })}
+      </fieldset>
+    );
+  }
   if (spec.type === 'ints' || spec.type === 'floats')
     return (
       <input

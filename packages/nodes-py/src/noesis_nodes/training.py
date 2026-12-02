@@ -18,7 +18,7 @@ from sklearn import metrics as skm
 
 from .context import Ctx
 
-LIVE_ALGORITHMS = {"mlp", "random_forest", "gradient_boosting", "logistic_regression", "linear_regression", "ridge", "lasso", "decision_tree"}
+LIVE_ALGORITHMS = {"mlp", "random_forest", "extra_trees", "elastic_net", "gradient_boosting", "logistic_regression", "linear_regression", "ridge", "lasso", "decision_tree"}
 WEIGHT_CAP = 16  # the weight matrices sent for the picture are at most this wide and tall
 TREE_DEPTH_CAP = 6
 TREES_WITH_DETAIL = 3
@@ -284,5 +284,7 @@ TRAINERS = {
     "linear_regression": fit_linear,
     "ridge": fit_linear,
     "lasso": fit_linear,
+    "elastic_net": fit_linear,
+    "extra_trees": fit_forest,
     "decision_tree": fit_tree,
 }

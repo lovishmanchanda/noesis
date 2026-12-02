@@ -1,24 +1,44 @@
+import { optionName } from '@noesis/registry';
 import { useProject } from '../state/project';
 import { StepList } from '../components/StepList';
 import { count } from '../components/ui';
 import { TYPE_LABEL } from '../components/ColumnTable';
-import { setColumnStep, setWholeStep, stepFor } from '../pipeline/prepare';
+import { NewColumn } from '../components/NewColumn';
+import { useUi } from '../state/ui';
+import { scaleOf, setColumnStep, setScaleColumn, setWholeStep, stepFor } from '../pipeline/prepare';
 import { requestRun, useRun } from '../state/run';
 import { applyAction, applyPatchAs, recordEdit, useSuggestions } from '../state/suggestions';
 import { featureColumns, names, notReady, trainProfileOf } from './shared';
 
-const ENCODINGS = [
-  ['onehot', 'A yes-or-no column per value'],
-  ['frequency', 'How often each value appears'],
-  ['binary', 'Binary digits (few columns)'],
-] as const;
-const SCALINGS = [
-  ['', 'No scaling'],
-  ['standard', 'Standard: centre on 0, spread of 1'],
-  ['minmax', 'Min-max: squeeze into 0 to 1'],
-  ['robust', 'Robust: ignores extreme values'],
-  ['maxabs', 'Max-abs: divide by the largest'],
-] as const;
+/** The plain description of an option, then the name of what it runs in the library. */
+const named = (type: 'encode' | 'scale', value: string, label: string): string => {
+  const official = optionName(type, 'method', value);
+  return official ? `${label} · ${official}` : label;
+};
+const ENCODINGS = (
+  [
+    ['onehot', 'A yes-or-no column per value'],
+    ['ordinal', 'A whole number per value (alphabetical order)'],
+    ['frequency', 'How often each value appears'],
+    ['binary', 'Binary digits (few columns)'],
+    ['hashing', 'Hashed into a few columns (no list of values kept)'],
+    ['target', 'The average answer for each value (target encoding)'],
+    ['tfidf', 'Words of free text (TF-IDF)'],
+  ] as const
+).map(([v, label]) => [v, named('encode', v, label)] as const);
+const SCALINGS = (
+  [
+    ['', 'No scaling'],
+    ['standard', 'Standard: centre on 0, spread of 1'],
+    ['minmax', 'Min-max: squeeze into 0 to 1'],
+    ['robust', 'Robust: ignores extreme values'],
+    ['maxabs', 'Max-abs: divide by the largest'],
+    ['yeojohnson', 'Power (Yeo-Johnson): make skewed columns bell-shaped'],
+    ['boxcox', 'Power (Box-Cox): the same, for columns above zero only'],
+    ['quantile_uniform', 'Quantile: spread values evenly from 0 to 1'],
+    ['quantile_normal', 'Quantile: reshape into a bell curve'],
+  ] as const
+).map(([v, label]) => [v, v ? named('scale', v, label) : label] as const);
 
 function edit(
   label: string,
@@ -34,6 +54,7 @@ function edit(
 
 export function FeaturesScreen() {
   const project = useProject();
+  const mode = useUi((u) => u.mode);
   const running = useRun((r) => r.running);
   const runError = useRun((r) => r.error);
   const suggestions = useSuggestions();
@@ -59,9 +80,18 @@ export function FeaturesScreen() {
       !project.tidy.dropColumns.includes(c.name) &&
       ((project.roles[c.name] ?? 'feature') === 'feature' || hasParts(c.name)),
   );
-  const scale = String(
-    project.prepare.find((s) => s.type === 'scale')?.params['method']?.value ?? '',
+  const wholeScale = project.prepare.find(
+    (s) =>
+      s.type === 'scale' &&
+      !(
+        Array.isArray(s.params['columns']?.value) && (s.params['columns']?.value as string[]).length
+      ),
   );
+  const scale = String(wholeScale?.params['method']?.value ?? '');
+  const numeric = features
+    .filter((c) => c.dtype === 'int' || c.dtype === 'float')
+    .map((c) => c.name);
+  const bySteps = project.prepare.some((s) => s.type === 'scale' && s !== wholeScale);
   const variance = project.prepare.some((s) => s.type === 'select_features');
   const output = project.splitResult?.outputProfile;
   const { text: stillText, empty } = notReady(project);
@@ -241,7 +271,57 @@ export function FeaturesScreen() {
             Trees do not need it. Linear models, nearest neighbours and neural networks do.
           </span>
         </label>
+        {bySteps && (
+          <p className="muted small">
+            Some columns are scaled differently, below. Changing this choice replaces them.
+          </p>
+        )}
+        {mode === 'expert' && numeric.length > 0 && (
+          <details>
+            <summary>Choose the scaling column by column</summary>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Column</th>
+                  <th>Scaling</th>
+                </tr>
+              </thead>
+              <tbody>
+                {numeric.map((c) => (
+                  <tr key={c}>
+                    <td className="mono">{c}</td>
+                    <td>
+                      <select
+                        aria-label={`Scaling of ${c}`}
+                        value={scaleOf(project.prepare, c, numeric) ?? ''}
+                        disabled={running}
+                        onChange={(e) =>
+                          edit(`Change the scaling of “${c}”`, (p) =>
+                            setScaleColumn(p, c, e.target.value || null, numeric),
+                          )
+                        }
+                      >
+                        {SCALINGS.map(([v, label]) => (
+                          <option key={v} value={v}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        )}
       </section>
+
+      {mode === 'expert' && (
+        <section>
+          <h2>New columns</h2>
+          <NewColumn numeric={numeric} disabled={running} />
+        </section>
+      )}
 
       <section>
         <h2>Selection</h2>

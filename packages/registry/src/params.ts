@@ -40,6 +40,8 @@ export interface ParamSpec {
   level: 'basic' | 'advanced';
   label: string;
   help: string;
+  /** The official name of what each option runs, in the library it comes from (for example StandardScaler). */
+  optionNames?: Record<string, string>;
   /** Default search range for tuning (model settings only). */
   tune?: { range: [number, number]; scale?: 'log' };
 }
@@ -51,6 +53,8 @@ export interface NodeSpec {
 
 export interface AlgorithmSpec {
   label: string;
+  /** The class in the library this model comes from. */
+  official?: string;
   tasks: TaskType[];
   params: Record<string, ParamSpec>;
 }
@@ -71,6 +75,11 @@ export function nodeSpec(type: NodeType): NodeSpec {
   const spec = registry.nodes[type];
   if (!spec) throw new Error(`No parameter definitions for node type ${type}`);
   return spec;
+}
+
+/** The official library name of one option of a step, or undefined when it has none. */
+export function optionName(type: NodeType, param: string, option: unknown): string | undefined {
+  return registry.nodes[type]?.params[param]?.optionNames?.[String(option)];
 }
 
 /** Algorithms that can run a task. */
@@ -141,8 +150,15 @@ export function checkValue(spec: ParamSpec, value: unknown): string | null {
         ? null
         : `must be one of ${(spec.options ?? []).map(String).join(', ')}`;
     case 'columns':
-    case 'strings':
       return isStringArray(value) ? null : 'must be a list of names';
+    case 'strings': {
+      if (!isStringArray(value)) return 'must be a list of names';
+      const allowed = spec.options;
+      const wrong = allowed ? value.filter((v) => !allowed.includes(v)) : [];
+      return wrong.length === 0
+        ? null
+        : `can only contain ${(allowed ?? []).map(String).join(', ')}`;
+    }
     case 'floats':
       return Array.isArray(value) && value.every(isNumber) ? null : 'must be a list of numbers';
     case 'ints':

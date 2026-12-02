@@ -1,3 +1,4 @@
+import { optionName } from '@noesis/registry';
 import type { ColumnProfile } from '@noesis/engine-client';
 import { StepList } from '../components/StepList';
 import { Bar, count, percent } from '../components/ui';
@@ -5,22 +6,33 @@ import { TYPE_LABEL } from '../components/ColumnTable';
 import { setColumnStep, stepFor } from '../pipeline/prepare';
 import { useProject } from '../state/project';
 import { requestRun, useRun } from '../state/run';
+import { UnusualRows } from '../components/UnusualRows';
+import { useUi } from '../state/ui';
 import { applyAction, recordEdit, useSuggestions } from '../state/suggestions';
 import { featureColumns, trainProfileOf, unfilled } from './shared';
 
 const isNumber = (c: ColumnProfile): boolean => c.dtype === 'int' || c.dtype === 'float';
 
-const FILL_NUMBER = [
-  ['median', 'Median (the middle value)'],
-  ['mean', 'Average'],
-  ['most_frequent', 'Most common value'],
-  ['constant', 'A fixed value (0)'],
-  ['knn', 'Look at similar rows'],
-] as const;
-const FILL_TEXT = [
-  ['most_frequent', 'Most common value'],
-  ['constant', 'The word “missing”'],
-] as const;
+const filled = (value: string, label: string): string => {
+  const official = optionName('impute', 'strategy', value);
+  return official ? `${label} · ${official}` : label;
+};
+const FILL_NUMBER = (
+  [
+    ['median', 'Median (the middle value)'],
+    ['mean', 'Average'],
+    ['most_frequent', 'Most common value'],
+    ['constant', 'A fixed value (0)'],
+    ['knn', 'Look at similar rows'],
+    ['iterative', 'Predict it from the other columns'],
+  ] as const
+).map(([v, label]) => [v, filled(v, label)] as const);
+const FILL_TEXT = (
+  [
+    ['most_frequent', 'Most common value'],
+    ['constant', 'The word “missing”'],
+  ] as const
+).map(([v, label]) => [v, filled(v, label)] as const);
 
 function edit(
   label: string,
@@ -35,6 +47,7 @@ function edit(
 
 export function MissingScreen() {
   const project = useProject();
+  const mode = useUi((u) => u.mode);
   const running = useRun((r) => r.running);
   const runError = useRun((r) => r.error);
   const suggestions = useSuggestions();
@@ -210,6 +223,9 @@ export function MissingScreen() {
           </tbody>
         </table>
       </div>
+      {mode === 'expert' && (
+        <UnusualRows numeric={features.filter(isNumber).map((c) => c.name)} disabled={running} />
+      )}
       <StepList types={['impute', 'handle_outliers']} />
     </div>
   );

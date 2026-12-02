@@ -14,7 +14,7 @@ from typing import Any
 from .apply import prepared_nodes, required_columns
 from .registry import _registry_path
 
-LIBRARIES = ("numpy", "pandas", "scikit-learn", "scipy", "xgboost", "pyarrow")
+LIBRARIES = ("numpy", "pandas", "scikit-learn", "scipy", "xgboost", "lightgbm", "pyarrow")
 
 PREDICT = '''"""Predicts with the model in this folder.
 

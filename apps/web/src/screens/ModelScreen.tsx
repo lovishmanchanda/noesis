@@ -1,5 +1,6 @@
 import { isActive, paramSpecs } from '@noesis/registry';
 import { ParamEditor } from '../components/ParamEditor';
+import { SettingsSearch } from '../components/SettingsSearch';
 import { Notice } from '../components/ui';
 import { MODELS, asParams, choose, modelInfo, modelsFor, type Preset } from '../pipeline/models';
 import { useProject, type ModelChoice } from '../state/project';
@@ -86,6 +87,9 @@ export function ModelScreen() {
                 {m.baseline && <span className="tag">recommended first run</span>}
               </strong>
               <span className="muted">{m.strength}</span>
+              <span className="muted small">
+                Library: <code>{m.official}</code>
+              </span>
               <span className="muted small">Suits: {m.suits}</span>
               <span className="muted small">You will see: {m.watch}</span>
             </button>
@@ -125,6 +129,7 @@ export function ModelScreen() {
                   <div key={name} className="param-row">
                     <label htmlFor={`m-${name}`}>
                       <strong>{spec.label}</strong>
+                      {mode === 'expert' && <code className="small"> {name}</code>}
                       <span className="muted small block">{spec.help}</span>
                     </label>
                     <ParamEditor
@@ -161,6 +166,27 @@ export function ModelScreen() {
           {guard.warning && <Notice kind="warn">{guard.warning}</Notice>}
           {guard.blocking && <Notice kind="error">{guard.blocking}</Notice>}
         </section>
+      )}
+      {model && (
+        <SettingsSearch
+          onUse={(settings) =>
+            set(
+              {
+                ...model,
+                params: {
+                  ...model.params,
+                  ...Object.fromEntries(
+                    Object.entries(settings).map(([k, v]) => [
+                      k,
+                      { value: v as never, source: 'user' as const },
+                    ]),
+                  ),
+                },
+              },
+              'Use the settings found by the search',
+            )
+          }
+        />
       )}
       <p className="muted small">
         {MODELS.length} models are available. Grouping rows (clustering) and time series arrive in a

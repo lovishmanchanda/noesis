@@ -68,6 +68,8 @@ export function choicesFromPipeline(project: ProjectState, next: NOESISPipeline)
   if (load) {
     const delimiter = value(load, 'delimiter');
     if (typeof delimiter === 'string') loadSettings.delimiter = delimiter;
+    const markers = value(load, 'missingMarkers');
+    if (Array.isArray(markers)) loadSettings.missingMarkers = markers.map(String);
   }
 
   // Steps added by a patch have generated ids. Give them stable ones that cannot clash.

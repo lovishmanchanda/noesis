@@ -1,5 +1,6 @@
 import {
   BASELINES,
+  algorithmName,
   paramValue,
   SCALE_SENSITIVE,
   algorithmOf,
@@ -8,10 +9,30 @@ import {
   suggest,
   upstream,
 } from '../helpers';
+import type { PipelineNode } from '@noesis/schema';
 import type { Rule } from '../types';
 
 const has = (list: readonly string[], value: string | undefined): boolean =>
   value !== undefined && list.includes(value);
+
+/**
+ * Whether a model step needs scaled columns. A combined model does when one of its members does:
+ * nearest neighbours always, and a linear member when predicting a category (logistic regression).
+ */
+function isScaleSensitive(model: PipelineNode, classification: boolean): boolean {
+  const algorithm = algorithmOf(model);
+  if (has(SCALE_SENSITIVE, algorithm)) return true;
+  const sensitive = (name: unknown): boolean =>
+    name === 'knn' || (name === 'linear' && classification);
+  if (algorithm === 'bagging') return sensitive(paramValue(model, 'base_model') ?? 'decision_tree');
+  if (algorithm === 'voting' || algorithm === 'stacking') {
+    const members = paramValue(model, 'members');
+    return Array.isArray(members)
+      ? members.some(sensitive)
+      : ['linear', 'knn'].some((m) => sensitive(m));
+  }
+  return false;
+}
 
 export const M01: Rule = {
   id: 'M01_needs_scaling',
@@ -25,7 +46,7 @@ export const M01: Rule = {
     const scaled = (id: string): boolean =>
       upstream(ctx.pipeline, id).some((n) => n.type === 'scale');
     const needy = modelNodes(ctx.pipeline).filter(
-      (m) => has(SCALE_SENSITIVE, algorithmOf(m)) && !scaled(m.id),
+      (m) => isScaleSensitive(m, ctx.task === 'classification') && !scaled(m.id),
     );
     const first = needy[0];
     if (!first) return [];
@@ -33,7 +54,7 @@ export const M01: Rule = {
     return [
       suggest(M01, {
         target: { kind: 'model', name: first.id },
-        message: `A ${algorithm.replaceAll('_', ' ')} model is sensitive to the size of the numbers.`,
+        message: `A ${algorithmName(algorithm)} model is sensitive to the size of the numbers.`,
         why: 'A column measured in thousands outweighs a column measured in fractions unless both are put on the same scale. Without scaling, the model leans on whichever column has the biggest numbers.',
         evidence: { algorithm },
         actions: [
@@ -62,8 +83,10 @@ export const M04: Rule = {
     const algorithm = algorithmOf(model);
     if (!algorithm || has(BASELINES, algorithm)) return [];
     const baseline = ctx.task === 'classification' ? 'logistic_regression' : 'linear_regression';
-    // The baseline is a linear model, which needs scaled columns (rule M01), so scale in the same step.
-    const scaled = upstream(ctx.pipeline, model.id).some((n) => n.type === 'scale');
+    // Logistic regression needs scaled columns (rule M01), so scale in the same step. Plain linear regression does not.
+    const scaled =
+      !has(SCALE_SENSITIVE, baseline) ||
+      upstream(ctx.pipeline, model.id).some((n) => n.type === 'scale');
     return [
       suggest(M04, {
         target: { kind: 'model', name: model.id },
@@ -72,7 +95,7 @@ export const M04: Rule = {
         evidence: { algorithm },
         actions: [
           {
-            label: `Run ${baseline.replaceAll('_', ' ')} first`,
+            label: `Run ${algorithmName(baseline)} first`,
             patch: [
               { op: 'setParam', node: model.id, param: 'algorithm', value: baseline },
               ...(scaled

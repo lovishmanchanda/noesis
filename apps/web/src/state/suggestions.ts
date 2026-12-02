@@ -99,7 +99,10 @@ async function commit(next: Editable, reload: boolean): Promise<void> {
   });
   const hadRun = useProject.getState().splitResult !== null;
   if (reload) await reloadWithSettings(next.loadSettings);
-  if (hadRun || reload) await requestRun();
+  // Before a target is chosen there is nothing to run yet, and asking would raise an error.
+  const canRun =
+    useProject.getState().goal === 'groups' || Object.values(next.roles).includes('target');
+  if (canRun && (hadRun || reload)) await requestRun();
 }
 
 /** Notes the current choices so one Undo can bring them back. Call it just before an edit. */

@@ -4,7 +4,13 @@ import { validatePipeline } from '@noesis/schema';
 import { describe, expect, it } from 'vitest';
 import { applyToProject } from '../src/pipeline/apply';
 import { buildEarlyPipeline } from '../src/pipeline/build';
-import { setColumnStep, setWholeStep, stepFor } from '../src/pipeline/prepare';
+import {
+  scaleOf,
+  setColumnStep,
+  setScaleColumn,
+  setWholeStep,
+  stepFor,
+} from '../src/pipeline/prepare';
 import { blockedReason } from '../src/state/gates';
 import { initialProject, type ProjectState } from '../src/state/project';
 import { suggestionsFor } from '../src/state/suggestions';
@@ -299,5 +305,40 @@ describe('gates for the new screens', () => {
 
   it('ask for the split first', () => {
     expect(blockedReason('missing', project({ splitResult: null }))).toBe('Make the split first.');
+  });
+});
+
+describe('scaling column by column', () => {
+  const numeric = ['a', 'b', 'c'];
+  const step = (id: string, method: string, columns?: string[]) => ({
+    id,
+    type: 'scale' as const,
+    params: {
+      method: { value: method, source: 'user' as const },
+      ...(columns ? { columns: { value: columns, source: 'user' as const } } : {}),
+    },
+  });
+
+  it('splits one step for every column into one choice per column, so none is scaled twice', () => {
+    const next = setScaleColumn([step('p1', 'standard')], 'b', 'robust', numeric);
+    expect(scaleOf(next, 'a', numeric)).toBe('standard');
+    expect(scaleOf(next, 'b', numeric)).toBe('robust');
+    expect(scaleOf(next, 'c', numeric)).toBe('standard');
+    // every column is covered exactly once
+    const covered = next.flatMap((s) => (s.params['columns']?.value as string[]) ?? []);
+    expect([...covered].sort()).toEqual(['a', 'b', 'c']);
+    expect(next.some((s) => !s.params['columns'])).toBe(false);
+  });
+
+  it('can leave one column unscaled, and puts it back', () => {
+    const left = setScaleColumn([step('p1', 'minmax')], 'a', null, numeric);
+    expect(scaleOf(left, 'a', numeric)).toBeNull();
+    expect(scaleOf(left, 'b', numeric)).toBe('minmax');
+    expect(scaleOf(setScaleColumn(left, 'a', 'standard', numeric), 'a', numeric)).toBe('standard');
+  });
+
+  it('reads a step that names no columns as covering every number column', () => {
+    expect(scaleOf([step('p1', 'maxabs')], 'c', numeric)).toBe('maxabs');
+    expect(scaleOf([], 'c', numeric)).toBeNull();
   });
 });

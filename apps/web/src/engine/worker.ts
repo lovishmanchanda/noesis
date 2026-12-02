@@ -43,6 +43,7 @@ let rowCount = 0;
 let arrowLoaded = false;
 let learningLoaded = false;
 let boostingLoaded = false;
+let lightLoaded = false;
 
 /** Loads the heavier packages the first time a pipeline needs them (scikit-learn, and pyarrow for the result cache). */
 async function ensurePackagesFor(pipelineJson: string): Promise<void> {
@@ -66,6 +67,10 @@ async function ensurePackagesFor(pipelineJson: string): Promise<void> {
   if (!boostingLoaded && pipelineJson.includes('"gradient_boosting"')) {
     await loadWithNotice('xgboost', 'Loading XGBoost (about 1 MB). This happens once.');
     boostingLoaded = true;
+  }
+  if (!lightLoaded && pipelineJson.includes('"lightgbm"')) {
+    await loadWithNotice('lightgbm', 'Loading LightGBM (about 3 MB). This happens once.');
+    lightLoaded = true;
   }
 }
 
@@ -206,6 +211,9 @@ async function runCall(request: Extract<WorkerRequest, { type: 'call' }>): Promi
       values['_a1'] = path;
       return JSON.parse(py(`_out = ${call}`, values)) as WorkerResult;
     }
+    case 'tune_search':
+      await ensurePackagesFor(request.args[0] ?? '');
+      return JSON.parse(py(`_out = ${call}`, values)) as WorkerResult;
     case 'cache_keys':
     default:
       return JSON.parse(py(`_out = ${call}`, values)) as WorkerResult;

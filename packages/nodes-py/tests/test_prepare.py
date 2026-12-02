@@ -127,6 +127,112 @@ def test_standard_scaling_is_centred_on_the_training_rows(housing):
     assert parts["train"]["price"].equals(run(housing, SPLIT)[0]["train"]["price"])  # the target is untouched
 
 
+@pytest.mark.parametrize("method", ["yeojohnson", "quantile_uniform", "quantile_normal"])
+def test_power_and_quantile_scalers_learn_from_training_rows_and_run(housing, method):
+    parts, _ = run(housing, SPLIT, ("scale", {"method": method}))
+    for name in ("train", "validation", "test"):
+        assert np.isfinite(parts[name]["area"]).all()
+    if method == "quantile_uniform":
+        assert 0 <= parts["train"]["area"].min() and parts["train"]["area"].max() <= 1
+    if method == "yeojohnson":
+        assert abs(parts["train"]["area"].mean()) < 1e-6  # standardised after the power step
+
+
+def test_box_cox_explains_itself_when_a_column_has_zeros(housing):
+    frame = housing.copy()
+    frame.loc[frame.index[:5], "area"] = 0
+    with pytest.raises(ValueError, match="Box-Cox needs every value above zero"):
+        run(frame, SPLIT, ("scale", {"method": "boxcox", "columns": ["area"]}))
+    parts, _ = run(housing, SPLIT, ("scale", {"method": "boxcox", "columns": ["area"]}))
+    assert np.isfinite(parts["train"]["area"]).all()
+
+
+def test_iterative_imputer_fills_from_the_other_columns_and_refuses_text(housing):
+    parts, _ = run(housing, SPLIT, ("impute", {"columns": ["age", "income", "rooms", "area"], "strategy": "iterative"}))
+    assert parts["train"][["age", "income"]].notna().all().all() and parts["test"]["age"].notna().all()
+    with pytest.raises(ValueError, match="needs numbers"):
+        run(housing, SPLIT, ("impute", {"columns": ["city"], "strategy": "iterative"}))
+
+
+def test_hashing_makes_a_fixed_number_of_columns_and_accepts_unseen_values(housing):
+    parts, _ = run(housing, SPLIT, ("encode", {"columns": ["city"], "method": "hashing", "hashBuckets": 4}))
+    names = [f"city_h{i}" for i in range(4)]
+    assert "city" not in parts["test"].columns and all(n in parts["test"].columns for n in names)
+    assert (parts["train"][names].sum(axis=1) == 1).all()  # one value, one bucket
+
+
+def test_target_encoding_never_gives_a_training_row_its_own_answer(housing):
+    """With cross-fitting, a training row's encoding comes from other folds, so it differs from the encoding of the same value on new rows."""
+    parts, result = run(housing, SPLIT, ("impute", {"columns": ["age"]}), ("encode", {"columns": ["city"], "method": "target", "cv": 5}))
+    train, test = parts["train"], parts["test"]
+    assert "city" in train.columns and train["city"].dtype == "float64" and test["city"].notna().all()
+    encoder = result.ctx.fitted["n3"]
+    same_value_on_new_rows = encoder.target_encoder.transform(train[[]].assign(city=_cities_of(housing, train))[["city"]])
+    assert not np.allclose(train["city"].to_numpy(), same_value_on_new_rows[:, 0])  # cross-fitted values differ from full-fit ones
+
+
+def _cities_of(housing, train):
+    return housing.set_index("id").loc[train["id"], "city"].to_numpy()
+
+
+def test_target_encoding_needs_a_target_without_gaps(housing):
+    frame = housing.copy()
+    frame.loc[frame.index[:3], "price"] = np.nan
+    with pytest.raises(ValueError, match="target with no empty cells"):
+        run(frame, SPLIT, ("encode", {"columns": ["city"], "method": "target"}))
+
+
+def test_isolation_forest_removes_unusual_training_rows_only_and_refuses_to_clip(housing):
+    steps = (SPLIT, ("impute", {"columns": ["age", "income", "rooms", "area"]}))
+    before, _ = run(housing, *steps)
+    parts, _ = run(housing, *steps, ("handle_outliers", {"columns": ["income", "rooms", "area"], "method": "isolation_forest", "contamination": 0.1, "action": "remove"}))
+    assert len(parts["train"]) < len(before["train"]) and len(parts["test"]) == len(before["test"]) and len(parts["validation"]) == len(before["validation"])
+    flagged, _ = run(housing, *steps, ("handle_outliers", {"columns": ["income", "rooms", "area"], "method": "isolation_forest", "action": "flag"}))
+    assert set(flagged["train"]["outlier_isolation"].unique()) <= {0, 1} and flagged["train"]["outlier_isolation"].sum() > 0
+    with pytest.raises(ValueError, match="flag or remove"):
+        run(housing, *steps, ("handle_outliers", {"columns": ["income"], "method": "isolation_forest", "action": "clip"}))
+    with pytest.raises(ValueError, match="no empty cells"):
+        run(housing, SPLIT, ("handle_outliers", {"columns": ["age"], "method": "isolation_forest", "action": "flag"}))
+
+
+def test_lag_and_rolling_use_only_rows_above(housing):
+    parts, _ = run(housing, SPLIT, ("derive_feature", {"kind": "lag", "newName": "area_before", "sourceColumns": ["area"], "periods": 1}),
+                   ("derive_feature", {"kind": "rolling_mean", "newName": "area_avg", "sourceColumns": ["area"], "window": 3}))
+    frame = parts["train"]
+    assert np.isnan(frame["area_before"].iloc[0]) and frame["area_before"].iloc[5] == frame["area"].iloc[4]
+    assert frame["area_avg"].iloc[3] == pytest.approx(frame["area"].iloc[0:3].mean())  # the current row is not in its own average
+
+
+def test_tfidf_keeps_the_most_common_words_of_the_training_rows(housing):
+    frame = housing.copy()
+    frame["note"] = ["quiet street near park" if i % 2 else "busy road near station" for i in range(len(frame))]
+    from helpers import HOUSING_COLUMNS
+
+    columns = [*HOUSING_COLUMNS, {"name": "note", "dtype": "string", "role": "feature"}]
+    result = run_pipeline(make_pipeline([SPLIT, ("encode", {"columns": ["note"], "method": "tfidf", "tfidfFeatures": 6})], columns=columns), frame)
+    train = result.outputs["n2"].parts["train"]
+    words = [c for c in train.columns if c.startswith("note_tfidf_")]
+    assert 0 < len(words) <= 6 and "note" not in train.columns and (train[words] >= 0).all().all()
+    assert "note_tfidf_near" in words
+
+
+def test_cyclical_makes_a_sine_and_a_cosine(housing):
+    parts, _ = run(housing, ("derive_feature", {"kind": "cyclical", "newName": "age_c", "sourceColumns": ["age"], "period": 100}), SPLIT)
+    frame = parts["train"].dropna(subset=["age"])
+    assert np.allclose(frame["age_c_sin"] ** 2 + frame["age_c_cos"] ** 2, 1.0)
+    assert parts["train"].loc[parts["train"]["age"].isna(), "age_c_sin"].isna().all()  # a missing age stays missing
+
+
+@pytest.mark.parametrize("method", ["mutual_info", "rfe"])
+def test_new_selectors_keep_k_columns(housing, method):
+    steps = (SPLIT, ("impute", {"columns": ["age"]}), ("encode", {"columns": ["city"]}))
+    before, _ = run(housing, *steps)
+    parts, result = run(housing, *steps, ("select_features", {"method": method, "k": 3}))
+    considered = result.ctx.feature_columns(before["train"], numeric_only=True)
+    kept = [c for c in considered if c in parts["train"].columns]
+    assert len(kept) == 3 and len(parts["train"].columns) == len(before["train"].columns) - (len(considered) - 3)
+
+
 @pytest.mark.parametrize("method", ["minmax", "robust", "maxabs"])
 def test_other_scalers_run(housing, method):
     parts, _ = run(housing, SPLIT, ("scale", {"method": method}))

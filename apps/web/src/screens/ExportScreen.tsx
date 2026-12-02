@@ -1,3 +1,4 @@
+import { modelName } from '../pipeline/models';
 import type { ExportFile, PredictCsvResult } from '@noesis/engine-client';
 import { useRef, useState } from 'react';
 import { Notice } from '../components/ui';
@@ -195,7 +196,7 @@ export function ExportScreen() {
       <section className="card stack" aria-label="The model to export">
         <h2>{run.label}</h2>
         <p>
-          {run.algorithm.replaceAll('_', ' ')}, {info.label}{' '}
+          {modelName(run.algorithm)}, {info.label}{' '}
           {formatScore(run.metrics.validation?.[run.primaryMetric])} on validation rows
           {tested && run.metrics.test
             ? `, ${formatScore(run.metrics.test[run.primaryMetric])} on the test rows.`

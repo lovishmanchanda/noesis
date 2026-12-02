@@ -34,11 +34,11 @@ class Imputer:
     def __init__(self, p: dict[str, Any]):
         self.p = p
         self.fill: dict[str, Any] = {}
-        self.knn: Any = None
+        self.knn: Any = None  # a KNNImputer or an IterativeImputer: both fill several columns at once
 
     def fit(self, train: pd.DataFrame) -> "Imputer":
         strategy, columns = self.p["strategy"], self.p["columns"]
-        if strategy in ("mean", "median", "knn"):
+        if strategy in ("mean", "median", "knn", "iterative"):
             bad = [c for c in columns if not _numeric(train, c)]
             if bad:
                 raise ValueError(f"impute: '{strategy}' needs numbers, but {bad} are not numeric")
@@ -46,6 +46,12 @@ class Imputer:
             from sklearn.impute import KNNImputer
 
             self.knn = KNNImputer(n_neighbors=self.p["knnNeighbors"]).fit(train[columns])
+            return self
+        if strategy == "iterative":
+            from sklearn.experimental import enable_iterative_imputer  # noqa: F401
+            from sklearn.impute import IterativeImputer
+
+            self.knn = IterativeImputer(max_iter=10, random_state=0).fit(train[columns])
             return self
         for c in columns:
             series = train[c]
@@ -80,9 +86,20 @@ class OutlierBounds:
     def __init__(self, p: dict[str, Any]):
         self.p = p
         self.bounds: dict[str, tuple[float, float]] = {}
+        self.forest: Any = None
 
     def fit(self, train: pd.DataFrame) -> "OutlierBounds":
-        method, t = self.p["method"], self.p["threshold"]
+        method, t = self.p["method"], self.p.get("threshold")
+        if method == "isolation_forest":
+            from sklearn.ensemble import IsolationForest
+
+            if self.p["action"] == "clip":
+                raise ValueError("handle_outliers: the isolation forest judges rows, not ranges, so it can flag or remove rows but not clip them")
+            columns = self.p["columns"]
+            if train[columns].isna().any().any():
+                raise ValueError("handle_outliers: the isolation forest needs no empty cells. Fill the missing values first")
+            self.forest = IsolationForest(contamination=self.p["contamination"], random_state=0).fit(train[columns])
+            return self
         for c in self.p["columns"]:
             s = train[c].dropna()
             if method == "iqr":
@@ -97,6 +114,13 @@ class OutlierBounds:
 
     def transform(self, frame: pd.DataFrame, part: str) -> pd.DataFrame:
         out = frame.copy()
+        if self.forest is not None:
+            unusual = pd.Series(self.forest.predict(out[self.p["columns"]]) == -1, index=out.index)
+            if self.p["action"] == "flag":
+                out["outlier_isolation"] = unusual.astype("int8")
+            elif part == "train":  # remove: only from the training rows, never from validation or test
+                out = out[~unusual].reset_index(drop=True)
+            return out
         outside = pd.DataFrame({c: (out[c] < lo) | (out[c] > hi) for c, (lo, hi) in self.bounds.items()}, index=out.index)
         action = self.p["action"]
         if action == "clip":
@@ -112,13 +136,47 @@ class OutlierBounds:
 
 # --- encode ---------------------------------------------------------------------------------
 class Encoder:
-    def __init__(self, p: dict[str, Any]):
+    def __init__(self, p: dict[str, Any], target: str | None = None, seed: int = 0):
         self.p = p
+        self.target, self.seed = target, seed
+        self.vectorizers: dict[str, Any] = {}
+        self.target_encoder: Any = None
+        self.train_encoded: np.ndarray | None = None
         self.kept: dict[str, list[Any]] = {}
         self.has_other: dict[str, bool] = {}
         self.freq: dict[str, dict[Any, float]] = {}
 
+    def _fit_target(self, train: pd.DataFrame) -> None:
+        """Target encoding. Each training row is encoded from the other folds (cross-fitting), so its own
+        answer never reaches its own encoding; new rows use what the whole training part gives."""
+        from sklearn.preprocessing import TargetEncoder
+
+        if self.target is None or self.target not in train.columns:
+            raise ValueError("encode: target encoding needs a target column")
+        y = train[self.target]
+        if y.isna().any():
+            raise ValueError("encode: target encoding needs a target with no empty cells. Remove the rows with no target first")
+        columns = self.p["columns"]
+        smooth = "auto" if self.p["smooth"] is None else float(self.p["smooth"])
+        self.target_encoder = TargetEncoder(smooth=smooth, cv=self.p["cv"], shuffle=True, random_state=self.seed)
+        self.train_encoded = self.target_encoder.fit_transform(train[columns], y)
+
+    def _target_columns(self, values: np.ndarray) -> dict[str, np.ndarray]:
+        names = [str(n) for n in self.target_encoder.get_feature_names_out()]
+        if len(names) == len(self.p["columns"]):
+            names = list(self.p["columns"])  # a number or two classes: one column each, same name
+        return {n: values[:, i].astype("float64") for i, n in enumerate(names)}
+
     def fit(self, train: pd.DataFrame) -> "Encoder":
+        if self.p["method"] == "target":
+            self._fit_target(train)
+            return self
+        if self.p["method"] == "tfidf":
+            from sklearn.feature_extraction.text import TfidfVectorizer
+
+            for c in self.p["columns"]:
+                self.vectorizers[c] = TfidfVectorizer(max_features=self.p["tfidfFeatures"], ngram_range=(1, 2)).fit(train[c].fillna("").astype(str))
+            return self
         limit = self.p["maxCategories"]
         for c in self.p["columns"]:
             counts = train[c].value_counts(dropna=True)
@@ -136,10 +194,39 @@ class Encoder:
                 raise ValueError(f"encode: '{c}' has values not seen in the training rows: {sorted(map(str, unseen))[:5]}")
         return series.map(lambda v: v if pd.isna(v) or v in known else OTHER)
 
+    def _hashed(self, frame: pd.DataFrame, c: str) -> pd.DataFrame:
+        """Hashes each value into a fixed number of columns. Nothing is learned, so unseen values just work."""
+        from sklearn.feature_extraction import FeatureHasher
+
+        buckets = self.p["hashBuckets"]
+        hashed = FeatureHasher(n_features=buckets, input_type="string", alternate_sign=False).transform(
+            [[str(v)] for v in frame[c]]
+        ).toarray()
+        new = {f"{c}_h{i}": hashed[:, i].astype("float64") for i in range(buckets)}
+        return frame.drop(columns=[c]).assign(**new)
+
     def transform(self, frame: pd.DataFrame, part: str) -> pd.DataFrame:
         out = frame.copy()
         method = self.p["method"]
+        if method == "tfidf":
+            for c in self.p["columns"]:
+                vectorizer = self.vectorizers[c]
+                matrix = vectorizer.transform(out[c].fillna("").astype(str)).toarray()
+                words = {f"{c}_tfidf_{w}": matrix[:, i].astype("float64") for i, w in enumerate(vectorizer.get_feature_names_out())}
+                out = out.drop(columns=[c]).assign(**words)
+            return out
+        if method == "target":
+            if part == "train":
+                if self.train_encoded is None or len(frame) != len(self.train_encoded):
+                    raise ValueError("encode: the training rows changed after target encoding learned from them")
+                values = self.train_encoded
+            else:
+                values = self.target_encoder.transform(frame[self.p["columns"]])
+            return out.drop(columns=self.p["columns"]).assign(**self._target_columns(values))
         for c in self.p["columns"]:
+            if method == "hashing":
+                out = self._hashed(out, c)
+                continue
             mapped = self._mapped(out[c], c)
             cats = self.kept[c] + ([OTHER] if self.has_other[c] else [])
             new: dict[str, pd.Series] = {}
@@ -164,7 +251,9 @@ class Encoder:
 # --- scale ----------------------------------------------------------------------------------
 class Scaler:
     def __init__(self, p: dict[str, Any], columns: list[str]):
-        from sklearn.preprocessing import MaxAbsScaler, MinMaxScaler, RobustScaler, StandardScaler
+        from sklearn.preprocessing import (
+            MaxAbsScaler, MinMaxScaler, PowerTransformer, QuantileTransformer, RobustScaler, StandardScaler,
+        )
 
         self.p, self.columns = p, columns
         method = p["method"]
@@ -172,10 +261,20 @@ class Scaler:
             StandardScaler() if method == "standard"
             else MinMaxScaler(feature_range=tuple(p["featureRange"])) if method == "minmax"
             else RobustScaler() if method == "robust"
+            else PowerTransformer(method="yeo-johnson") if method == "yeojohnson"
+            else PowerTransformer(method="box-cox") if method == "boxcox"
+            else QuantileTransformer(output_distribution="uniform", random_state=0) if method == "quantile_uniform"
+            else QuantileTransformer(output_distribution="normal", random_state=0) if method == "quantile_normal"
             else MaxAbsScaler()
         )
 
     def fit(self, train: pd.DataFrame) -> "Scaler":
+        if self.p["method"] == "boxcox":
+            bad = [c for c in self.columns if (train[c].dropna() <= 0).any()]
+            if bad:
+                raise ValueError(f"scale: Box-Cox needs every value above zero, but {bad} have zeros or negatives. Use Yeo-Johnson instead")
+        if self.p["method"].startswith("quantile"):  # never ask for more quantiles than there are rows
+            self.scaler.set_params(n_quantiles=max(1, min(1000, len(train))))
         self.scaler.fit(train[self.columns])
         return self
 
@@ -200,7 +299,9 @@ class Selector(_Picklable):
 
     def fit(self, train: pd.DataFrame) -> "Selector":
         from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
-        from sklearn.feature_selection import SelectKBest, f_classif, f_regression
+        from sklearn.feature_selection import (
+            RFE, SelectKBest, f_classif, f_regression, mutual_info_classif, mutual_info_regression,
+        )
 
         cols = self.ctx.feature_columns(train, numeric_only=True)
         method = self.p["method"]
@@ -216,8 +317,19 @@ class Selector(_Picklable):
             x = train[cols].fillna(train[cols].median())
             y = train[self.ctx.target]
             classification = self.ctx.task == "classification"
-            if method == "kbest":
-                chooser = SelectKBest(f_classif if classification else f_regression, k=min(self.p["k"], len(cols))).fit(x, y)
+            if method in ("kbest", "mutual_info"):
+                if method == "kbest":
+                    score = f_classif if classification else f_regression
+                else:
+                    base = mutual_info_classif if classification else mutual_info_regression
+                    score = lambda a, b: base(a, b, random_state=self.ctx.seed)  # noqa: E731
+                chooser = SelectKBest(score, k=min(self.p["k"], len(cols))).fit(x, y)
+                keep = set(np.array(cols)[chooser.get_support()])
+            elif method == "rfe":
+                from sklearn.linear_model import LogisticRegression, Ridge
+
+                estimator = LogisticRegression(max_iter=1000) if classification else Ridge()
+                chooser = RFE(estimator, n_features_to_select=min(self.p["k"], len(cols))).fit(x, y)
                 keep = set(np.array(cols)[chooser.get_support()])
             else:
                 forest = (RandomForestClassifier if classification else RandomForestRegressor)(
@@ -279,7 +391,7 @@ def handle_outliers(data: Data, p: dict[str, Any], ctx: Ctx, node_id: str) -> Da
 
 def encode(data: Data, p: dict[str, Any], ctx: Ctx, node_id: str) -> Data:
     _check_columns(data.fit_frame("encode"), p["columns"], ctx, "encode")
-    return _learned(data, "encode", node_id, ctx, Encoder(p))
+    return _learned(data, "encode", node_id, ctx, Encoder(p, ctx.target, ctx.seed))
 
 
 def scale(data: Data, p: dict[str, Any], ctx: Ctx, node_id: str) -> Data:
@@ -328,6 +440,13 @@ class Deriver(_Picklable):
             if b is None:
                 raise ValueError(f"derive_feature: '{kind}' needs two source columns")
             value = a / b.where(b != 0) if kind == "ratio" else a - b if kind == "difference" else a * b
+        elif kind == "lag":
+            value = a.shift(p["periods"])
+        elif kind == "rolling_mean":
+            value = a.shift(1).rolling(p["window"], min_periods=1).mean()
+        elif kind == "cyclical":
+            angle = 2 * np.pi * a / p["period"]
+            return frame.assign(**{f"{name}_sin": np.sin(angle).astype("float64"), f"{name}_cos": np.cos(angle).astype("float64")})
         elif kind == "log":
             value = np.log(a.where(a > 0))
         elif kind == "polynomial":

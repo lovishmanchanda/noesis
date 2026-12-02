@@ -32,6 +32,8 @@ export interface ColumnProfile {
   targetTrend?: number | null;
   histogram?: { counts: number[]; min: number | null; max: number | null };
   top?: { value: string; count: number }[];
+  /** Text columns only: cells that look like a stand-in for a missing value ("?", "-", " ", "unknown"), with counts. */
+  markers?: { value: string; count: number }[];
 }
 
 export interface TargetProfile {
@@ -119,6 +121,45 @@ export interface TrainOutcome {
   ran?: { executed: string[]; reused: string[] };
   /** Classification: recall, rows and share of each class on the validation rows. */
   classRecall?: Record<string, { recall: number; support: number; share: number }> | null;
+}
+
+/** One setting to search, and the range to try. `range` is [lowest, highest]. */
+export interface SearchSetting {
+  type: 'int' | 'float';
+  range: [number, number];
+  scale?: 'linear' | 'log';
+}
+
+export interface SearchConfig {
+  method: 'grid' | 'random';
+  nTrials: number;
+  folds: number;
+  /** Stops starting new trials after this many seconds. */
+  timeLimitSeconds?: number | null;
+  space: Record<string, SearchSetting>;
+}
+
+export interface SearchTrial {
+  settings: Record<string, number | string | boolean | null>;
+  /** The main score, averaged over the folds. Null when every fold failed. */
+  score: number | null;
+  spread: number | null;
+  seconds: number;
+}
+
+/** Settings tried by cross-validation on the training rows, best first. */
+export interface SearchResult {
+  algorithm: string;
+  metric: string;
+  higherIsBetter: boolean;
+  method: 'grid' | 'random';
+  folds: number;
+  trials: SearchTrial[];
+  tried: number;
+  planned: number;
+  stopped: 'time_limit' | 'cancelled' | null;
+  searched: string[];
+  seconds: number;
 }
 
 /** What a trained model relies on and where it fails, computed on rows it did not learn from. */
@@ -217,6 +258,12 @@ export interface Engine {
    * `onEvents` gets batches of events (roughly 30 times a second at most).
    */
   train(request: TrainRequest, onEvents: (events: TrainingEvent[]) => void): Promise<TrainOutcome>;
+  /** Tries many settings of the model the pipeline ends with, scored by cross-validation on the training rows. */
+  tuneSearch(
+    pipeline: string,
+    hashes: Record<string, string>,
+    config: SearchConfig,
+  ): Promise<SearchResult>;
   /** Whether a trained run is still in the engine's memory (it is not after a reload). */
   hasRun(runId: string): Promise<boolean>;
   /** What the model relies on and where it fails, on validation rows. */

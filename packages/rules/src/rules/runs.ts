@@ -1,6 +1,6 @@
 import { paramSpecs } from '@noesis/registry';
 import type { NOESISPipeline, PipelineNode } from '@noesis/schema';
-import { TREE_MODELS, algorithmOf, paramValue, suggest } from '../helpers';
+import { TREE_MODELS, algorithmName, algorithmOf, paramValue, suggest } from '../helpers';
 import type { PatchOp, Rule, RuleContext, RunSummary, SuggestionAction } from '../types';
 
 const eps = 1e-9;
@@ -117,6 +117,27 @@ function overfitActions(node: PipelineNode, ctx: RuleContext): SuggestionAction[
   return out;
 }
 
+/** Forests and boosted trees fit their own training rows almost perfectly even when they predict well. */
+const ENSEMBLES = [
+  'random_forest',
+  'extra_trees',
+  'gradient_boosting',
+  'hist_gradient_boosting',
+  'lightgbm',
+];
+
+/** True when no other run with a validation score beats this one. */
+function bestOnNewRows(run: RunSummary, runs: RunSummary[]): boolean {
+  const mine = run.validationScore;
+  if (mine === null) return false;
+  return runs.every(
+    (r) =>
+      r.id === run.id ||
+      r.validationScore === null ||
+      (run.higherIsBetter ? mine >= r.validationScore : mine <= r.validationScore),
+  );
+}
+
 export const R01: Rule = {
   id: 'R01_overfitting',
   group: 'R',
@@ -129,11 +150,16 @@ export const R01: Rule = {
     return currentRuns(ctx).flatMap(({ run, node }) => {
       const g = gap(run);
       if (g === null || g <= ctx.thresholds.R01.gap) return [];
+      // A forest that still scores best on new rows is not a problem to fix, only something to know.
+      const expected = ENSEMBLES.includes(run.algorithm) && bestOnNewRows(run, ctx.runs);
       return [
         suggest(R01, {
           target: { kind: 'run', name: run.id },
+          ...(expected ? { severity: 'tip' as const } : {}),
           message: `The model scored ${run.trainScore?.toFixed(3)} on the rows it learned from but ${run.validationScore?.toFixed(3)} on new rows (${run.metric}).`,
-          why: 'A model that does much better on its own training rows than on rows it has not seen has memorised details instead of learning patterns. Making it simpler, or giving it more rows, usually closes the gap.',
+          why: expected
+            ? 'A forest nearly always scores far higher on the rows it was built from. This one still has the best score on new rows of any run so far, so the gap is only worth acting on if you need the model to be simpler or smaller.'
+            : 'A model that does much better on its own training rows than on rows it has not seen has memorised details instead of learning patterns. Making it simpler, or giving it more rows, usually closes the gap.',
           evidence: {
             train: run.trainScore,
             validation: run.validationScore,
@@ -176,7 +202,7 @@ export const R03: Rule = {
       return [
         suggest(R03, {
           target: { kind: 'run', name: run.id },
-          message: `This ${run.algorithm.replaceAll('_', ' ')} model does not beat the simple ${best.algorithm.replaceAll('_', ' ')} model.`,
+          message: `This ${algorithmName(run.algorithm)} model does not beat the simple ${algorithmName(best.algorithm)} model.`,
           why: 'A more complex model is only worth its cost if it scores better on rows it has not seen. Here the simple one does as well or better, so it is the safer pick.',
           evidence: { score: run.validationScore, baseline: base, metric: run.metric },
           buckets: run.algorithm,

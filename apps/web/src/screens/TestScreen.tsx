@@ -1,3 +1,4 @@
+import { modelName } from '../pipeline/models';
 import { useState } from 'react';
 import { Notice, count } from '../components/ui';
 import { useCandidate } from '../finish/candidate';
@@ -119,7 +120,7 @@ export function TestScreen() {
             honest guide. The app keeps a log of every time they are opened.
           </p>
           <p className="muted">
-            You are about to test <strong>{run.label}</strong> ({run.algorithm.replaceAll('_', ' ')}
+            You are about to test <strong>{run.label}</strong> ({modelName(run.algorithm)}
             ), which scored {formatScore(run.metrics.validation?.[run.primaryMetric])} {info.label}{' '}
             on validation rows.
           </p>

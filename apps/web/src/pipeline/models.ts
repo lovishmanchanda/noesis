@@ -6,6 +6,8 @@ export type Preset = 'fast' | 'balanced' | 'accurate';
 export interface ModelInfo {
   id: string;
   name: string;
+  /** The class in the library this model comes from, so it can be found in its documentation. */
+  official: string;
   /** One line on what it is good at. */
   strength: string;
   /** One line on the data size and shape it suits. */
@@ -28,6 +30,7 @@ const same = (v: Record<string, Param['value']>): ModelInfo['presets'] => ({
 export const MODELS: ModelInfo[] = [
   {
     id: 'linear_regression',
+    official: 'LinearRegression',
     name: 'Linear regression',
     strength: 'Fits a straight-line relationship. Fast, and easy to read.',
     suits: 'Any size. A good first model for predicting a number.',
@@ -38,6 +41,7 @@ export const MODELS: ModelInfo[] = [
   },
   {
     id: 'logistic_regression',
+    official: 'LogisticRegression',
     name: 'Logistic regression',
     strength: 'Draws a straight boundary between classes. Fast, and gives probabilities.',
     suits: 'Any size. A good first model for predicting a category.',
@@ -52,6 +56,7 @@ export const MODELS: ModelInfo[] = [
   },
   {
     id: 'ridge',
+    official: 'Ridge',
     name: 'Ridge regression',
     strength: 'Linear regression that resists overfitting when columns overlap.',
     suits: 'Any size, especially many related columns.',
@@ -62,6 +67,7 @@ export const MODELS: ModelInfo[] = [
   },
   {
     id: 'lasso',
+    official: 'Lasso',
     name: 'Lasso regression',
     strength: 'Like ridge, but pushes unhelpful columns to exactly zero, so it also picks columns.',
     suits: 'Any size, especially when many columns may not matter.',
@@ -71,7 +77,23 @@ export const MODELS: ModelInfo[] = [
     presets: { fast: { alpha: 1 }, balanced: { alpha: 0.1 }, accurate: { alpha: 0.01 } },
   },
   {
+    id: 'elastic_net',
+    name: 'Elastic net regression',
+    official: 'ElasticNet',
+    strength: 'A mix of ridge and lasso: shrinks weights and also drops columns that do not help.',
+    suits: 'Any size, especially many columns that overlap.',
+    watch: 'The weight of each column.',
+    baseline: false,
+    tasks: ['regression'],
+    presets: {
+      fast: { alpha: 1, l1_ratio: 0.5 },
+      balanced: { alpha: 0.1, l1_ratio: 0.5 },
+      accurate: { alpha: 0.01, l1_ratio: 0.5 },
+    },
+  },
+  {
     id: 'decision_tree',
+    official: 'DecisionTreeClassifier / DecisionTreeRegressor',
     name: 'Decision tree',
     strength: 'A flowchart of yes-or-no questions. Easy to read, and needs no scaling.',
     suits: 'Any size. One tree tends to memorise, so keep it shallow.',
@@ -86,6 +108,7 @@ export const MODELS: ModelInfo[] = [
   },
   {
     id: 'knn',
+    official: 'KNeighborsClassifier / KNeighborsRegressor',
     name: 'Nearest neighbours',
     strength:
       'Predicts from the most similar rows it has seen. Nothing to learn, so nothing to tune much.',
@@ -101,6 +124,7 @@ export const MODELS: ModelInfo[] = [
   },
   {
     id: 'svm',
+    official: 'SVC / SVR',
     name: 'Support vector machine',
     strength: 'Finds the boundary with the widest margin. The rbf kernel can curve it.',
     suits: 'Up to about 50,000 rows, on scaled columns. Time grows with the square of the rows.',
@@ -115,6 +139,7 @@ export const MODELS: ModelInfo[] = [
   },
   {
     id: 'naive_bayes',
+    official: 'GaussianNB',
     name: 'Naive Bayes',
     strength: 'Treats each column as independent and combines simple probabilities. Very fast.',
     suits: 'Any size. A quick check for predicting a category, even on small files.',
@@ -125,6 +150,7 @@ export const MODELS: ModelInfo[] = [
   },
   {
     id: 'random_forest',
+    official: 'RandomForestClassifier / RandomForestRegressor',
     name: 'Random forest',
     strength: 'Many decision trees that vote. Strong on mixed, messy tables.',
     suits: 'Up to a few hundred thousand rows. Needs no scaling.',
@@ -139,6 +165,7 @@ export const MODELS: ModelInfo[] = [
   },
   {
     id: 'gradient_boosting',
+    official: 'XGBClassifier / XGBRegressor (XGBoost)',
     name: 'Gradient boosting (XGBoost)',
     strength:
       'Trees added one at a time, each fixing the last one’s mistakes. Often the most accurate on tables.',
@@ -153,7 +180,112 @@ export const MODELS: ModelInfo[] = [
     },
   },
   {
+    id: 'extra_trees',
+    name: 'Extra trees',
+    official: 'ExtraTreesClassifier / ExtraTreesRegressor',
+    strength:
+      'Like a random forest, but each split point is picked at random. Faster, and often as good.',
+    suits: 'Up to a few hundred thousand rows. Needs no scaling.',
+    watch: 'Trees being added, and the first trees themselves.',
+    baseline: false,
+    tasks: ['regression', 'classification'],
+    presets: {
+      fast: { n_estimators: 30, max_depth: 8 },
+      balanced: { n_estimators: 100, max_depth: null },
+      accurate: { n_estimators: 300, max_depth: null },
+    },
+  },
+  {
+    id: 'adaboost',
+    name: 'AdaBoost',
+    official: 'AdaBoostClassifier / AdaBoostRegressor',
+    strength:
+      'Many very small trees, each paying more attention to the rows the last ones got wrong.',
+    suits: 'Small and medium tables. Sensitive to noisy rows.',
+    watch: 'Nothing live: it trains in one step. The scores come at the end.',
+    baseline: false,
+    tasks: ['regression', 'classification'],
+    presets: {
+      fast: { n_estimators: 25, learning_rate: 1 },
+      balanced: { n_estimators: 50, learning_rate: 1 },
+      accurate: { n_estimators: 200, learning_rate: 0.5 },
+    },
+  },
+  {
+    id: 'hist_gradient_boosting',
+    name: 'Histogram gradient boosting',
+    official: 'HistGradientBoostingClassifier / HistGradientBoostingRegressor',
+    strength:
+      'scikit-learn’s own fast boosted trees. Handles empty cells itself and is quick on big tables.',
+    suits: 'Thousands to millions of rows.',
+    watch: 'Nothing live: it trains in one step. The scores come at the end.',
+    baseline: false,
+    tasks: ['regression', 'classification'],
+    presets: {
+      fast: { max_iter: 50, learning_rate: 0.2 },
+      balanced: { max_iter: 100, learning_rate: 0.1 },
+      accurate: { max_iter: 300, learning_rate: 0.05 },
+    },
+  },
+  {
+    id: 'lightgbm',
+    official: 'LGBMClassifier / LGBMRegressor (LightGBM)',
+    name: 'LightGBM',
+    strength:
+      'Fast boosted trees that grow leaf by leaf. Often as accurate as XGBoost and quicker on big tables.',
+    suits: 'Thousands to millions of rows. Handles empty cells itself.',
+    watch: 'Nothing live: it trains in one step. The scores come at the end.',
+    baseline: false,
+    tasks: ['regression', 'classification'],
+    presets: {
+      fast: { n_estimators: 50, learning_rate: 0.2, num_leaves: 15 },
+      balanced: { n_estimators: 100, learning_rate: 0.1, num_leaves: 31 },
+      accurate: { n_estimators: 300, learning_rate: 0.05, num_leaves: 63 },
+    },
+  },
+  {
+    id: 'bagging',
+    official: 'BaggingClassifier / BaggingRegressor',
+    name: 'Bagging',
+    strength:
+      'Trains the same simple model on many random draws of the rows and averages them. Steadier than one copy.',
+    suits: 'Small and medium tables. Slower than one model by the number of copies.',
+    watch: 'Nothing live: it trains in one step. The scores come at the end.',
+    baseline: false,
+    tasks: ['regression', 'classification'],
+    presets: {
+      fast: { n_estimators: 5 },
+      balanced: { n_estimators: 10 },
+      accurate: { n_estimators: 50 },
+    },
+  },
+  {
+    id: 'voting',
+    official: 'VotingClassifier / VotingRegressor',
+    name: 'Voting ensemble',
+    strength: 'Several different models answer, and the answers are averaged or voted on.',
+    suits:
+      'When no single model clearly wins. Scale the columns if a linear or nearest-neighbour member is chosen.',
+    watch: 'Nothing live: it trains in one step. The scores come at the end.',
+    baseline: false,
+    tasks: ['regression', 'classification'],
+    presets: same({}),
+  },
+  {
+    id: 'stacking',
+    official: 'StackingClassifier / StackingRegressor',
+    name: 'Stacking ensemble',
+    strength: 'Several models answer, and a final simple model learns how best to combine them.',
+    suits:
+      'Medium tables, where a small gain is worth the extra time. Scale the columns if a linear or nearest-neighbour member is chosen.',
+    watch: 'Nothing live: it trains in one step. The scores come at the end.',
+    baseline: false,
+    tasks: ['regression', 'classification'],
+    presets: same({}),
+  },
+  {
     id: 'mlp',
+    official: 'MLPClassifier / MLPRegressor',
     name: 'Neural network',
     strength: 'Layers of units that learn patterns. Can model curved relationships.',
     suits: 'Thousands of rows or more, on scaled columns. Slower in the browser than the others.',
@@ -169,6 +301,9 @@ export const MODELS: ModelInfo[] = [
 ];
 
 export const modelInfo = (id: string): ModelInfo | undefined => MODELS.find((m) => m.id === id);
+
+/** What a person calls a model: "Random forest", not "random_forest". */
+export const modelName = (id: string): string => modelInfo(id)?.name ?? id.replaceAll('_', ' ');
 
 const TASK = { number: 'regression', category: 'classification' } as const;
 

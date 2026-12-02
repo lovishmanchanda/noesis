@@ -108,7 +108,10 @@
           "type": "any",
           "default": null,
           "required": true,
-          "when": { "param": "operator", "notIn": ["is_null", "not_null"] },
+          "when": {
+            "param": "operator",
+            "notIn": ["is_null", "not_null"]
+          },
           "level": "basic",
           "label": "Value",
           "help": "What to compare against."
@@ -128,17 +131,28 @@
         },
         "strategy": {
           "type": "enum",
-          "options": ["mean", "median", "most_frequent", "constant", "knn"],
+          "options": ["mean", "median", "most_frequent", "constant", "knn", "iterative"],
           "default": "median",
           "level": "basic",
           "label": "Fill with",
-          "help": "Median is a safe choice when values are skewed. Mean and median work for numbers only."
+          "help": "Median is a safe choice when values are skewed. Mean and median work for numbers only.",
+          "optionNames": {
+            "mean": "SimpleImputer(strategy='mean')",
+            "median": "SimpleImputer(strategy='median')",
+            "most_frequent": "SimpleImputer(strategy='most_frequent')",
+            "constant": "SimpleImputer(strategy='constant')",
+            "knn": "KNNImputer",
+            "iterative": "IterativeImputer"
+          }
         },
         "fillValue": {
           "type": "scalar",
           "default": null,
           "required": true,
-          "when": { "param": "strategy", "equals": "constant" },
+          "when": {
+            "param": "strategy",
+            "equals": "constant"
+          },
           "level": "basic",
           "label": "Constant value",
           "help": "The value to put in every empty cell."
@@ -148,7 +162,10 @@
           "default": 5,
           "min": 1,
           "max": 50,
-          "when": { "param": "strategy", "equals": "knn" },
+          "when": {
+            "param": "strategy",
+            "equals": "knn"
+          },
           "level": "advanced",
           "label": "Neighbours",
           "help": "How many similar rows to average."
@@ -175,18 +192,27 @@
         },
         "method": {
           "type": "enum",
-          "options": ["iqr", "zscore", "percentile"],
+          "options": ["iqr", "zscore", "percentile", "isolation_forest"],
           "default": "iqr",
           "level": "basic",
           "label": "How to spot outliers",
-          "help": "IQR and z-score use a distance from the middle; percentile uses cut-off percentiles."
+          "help": "IQR and z-score use a distance from the middle; percentile uses cut-off percentiles. The isolation forest judges rows across columns at once.",
+          "optionNames": {
+            "iqr": "Tukey fences (IQR rule)",
+            "zscore": "scipy.stats.zscore",
+            "percentile": "numpy.percentile with Series.clip",
+            "isolation_forest": "IsolationForest"
+          }
         },
         "threshold": {
           "type": "float",
           "default": 1.5,
           "min": 0.5,
           "max": 10,
-          "when": { "param": "method", "in": ["iqr", "zscore"] },
+          "when": {
+            "param": "method",
+            "in": ["iqr", "zscore"]
+          },
           "level": "basic",
           "label": "Threshold",
           "help": "Larger values flag fewer outliers. Common choices are 1.5 for IQR and 3 for z-score."
@@ -196,7 +222,10 @@
           "default": 1,
           "min": 0,
           "max": 49,
-          "when": { "param": "method", "equals": "percentile" },
+          "when": {
+            "param": "method",
+            "equals": "percentile"
+          },
           "level": "advanced",
           "label": "Lower percentile",
           "help": "Values below this percentile are outliers."
@@ -206,7 +235,10 @@
           "default": 99,
           "min": 51,
           "max": 100,
-          "when": { "param": "method", "equals": "percentile" },
+          "when": {
+            "param": "method",
+            "equals": "percentile"
+          },
           "level": "advanced",
           "label": "Upper percentile",
           "help": "Values above this percentile are outliers."
@@ -218,6 +250,19 @@
           "level": "basic",
           "label": "What to do",
           "help": "Clip pulls them to the limit, remove drops those training rows, flag adds a marker column."
+        },
+        "contamination": {
+          "type": "float",
+          "default": 0.05,
+          "min": 0.001,
+          "max": 0.5,
+          "when": {
+            "param": "method",
+            "equals": "isolation_forest"
+          },
+          "level": "basic",
+          "label": "Share of rows to treat as unusual",
+          "help": "The isolation forest looks at all the chosen columns together and marks about this share of the training rows as unusual. It can flag or remove rows; clipping needs a range, so it is not available."
         }
       }
     },
@@ -234,11 +279,20 @@
         },
         "method": {
           "type": "enum",
-          "options": ["onehot", "ordinal", "frequency", "binary"],
+          "options": ["onehot", "ordinal", "frequency", "binary", "hashing", "target", "tfidf"],
           "default": "onehot",
           "level": "basic",
           "label": "Method",
-          "help": "One-hot makes a yes/no column per value; ordinal numbers the values in order."
+          "help": "One-hot makes a yes/no column per value; ordinal numbers the values in order.",
+          "optionNames": {
+            "onehot": "OneHotEncoder",
+            "ordinal": "OrdinalEncoder",
+            "frequency": "count / frequency encoding (like feature-engine's CountFrequencyEncoder)",
+            "binary": "binary encoding (like category_encoders' BinaryEncoder)",
+            "hashing": "FeatureHasher",
+            "target": "TargetEncoder",
+            "tfidf": "TfidfVectorizer"
+          }
         },
         "handleUnknown": {
           "type": "enum",
@@ -251,7 +305,10 @@
         "dropFirst": {
           "type": "bool",
           "default": false,
-          "when": { "param": "method", "equals": "onehot" },
+          "when": {
+            "param": "method",
+            "equals": "onehot"
+          },
           "level": "advanced",
           "label": "Drop the first value",
           "help": "Avoids duplicate information. Useful for linear models."
@@ -269,10 +326,64 @@
           "ordered": true,
           "type": "map",
           "default": null,
-          "when": { "param": "method", "equals": "ordinal" },
+          "when": {
+            "param": "method",
+            "equals": "ordinal"
+          },
           "level": "advanced",
           "label": "Value order",
           "help": "The order of values for each column. Leave empty for alphabetical."
+        },
+        "hashBuckets": {
+          "type": "int",
+          "default": 8,
+          "min": 2,
+          "max": 256,
+          "when": {
+            "param": "method",
+            "equals": "hashing"
+          },
+          "level": "advanced",
+          "label": "Hash columns",
+          "help": "How many columns the values are hashed into. Fewer columns are smaller but make more values share a column."
+        },
+        "smooth": {
+          "type": "float",
+          "default": null,
+          "min": 0,
+          "when": {
+            "param": "method",
+            "equals": "target"
+          },
+          "level": "advanced",
+          "label": "Smoothing",
+          "help": "How strongly rare values are pulled towards the overall average. Empty lets the library choose from the data."
+        },
+        "cv": {
+          "type": "int",
+          "default": 5,
+          "min": 2,
+          "max": 20,
+          "when": {
+            "param": "method",
+            "equals": "target"
+          },
+          "level": "advanced",
+          "label": "Folds for the training rows",
+          "help": "Each training row is encoded from the other folds, never from its own answer, so the answer does not leak into the column."
+        },
+        "tfidfFeatures": {
+          "type": "int",
+          "default": 20,
+          "min": 2,
+          "max": 500,
+          "when": {
+            "param": "method",
+            "equals": "tfidf"
+          },
+          "level": "basic",
+          "label": "Words to keep",
+          "help": "For a column of free text: the most common words and word pairs are kept, one number column each, weighted by how unusual the word is."
         }
       }
     },
@@ -288,17 +399,39 @@
         },
         "method": {
           "type": "enum",
-          "options": ["standard", "minmax", "robust", "maxabs"],
+          "options": [
+            "standard",
+            "minmax",
+            "robust",
+            "maxabs",
+            "yeojohnson",
+            "boxcox",
+            "quantile_uniform",
+            "quantile_normal"
+          ],
           "default": "standard",
           "level": "basic",
           "label": "Method",
-          "help": "Standard centres on zero. Min-max squeezes into a range. Robust ignores outliers."
+          "help": "Standard centres on zero. Min-max squeezes into a range. Robust ignores outliers. Yeo-Johnson and Box-Cox reshape skewed columns towards a bell shape (Box-Cox needs every value above zero). Quantile scaling spreads values evenly or into a bell shape.",
+          "optionNames": {
+            "standard": "StandardScaler",
+            "minmax": "MinMaxScaler",
+            "robust": "RobustScaler",
+            "maxabs": "MaxAbsScaler",
+            "yeojohnson": "PowerTransformer(method='yeo-johnson')",
+            "boxcox": "PowerTransformer(method='box-cox')",
+            "quantile_uniform": "QuantileTransformer(output_distribution='uniform')",
+            "quantile_normal": "QuantileTransformer(output_distribution='normal')"
+          }
         },
         "featureRange": {
           "ordered": true,
           "type": "floats",
           "default": [0, 1],
-          "when": { "param": "method", "equals": "minmax" },
+          "when": {
+            "param": "method",
+            "equals": "minmax"
+          },
           "level": "advanced",
           "label": "Range",
           "help": "The lowest and highest value after scaling."
@@ -318,12 +451,35 @@
         },
         "kind": {
           "type": "enum",
-          "options": ["date_part", "ratio", "difference", "product", "log", "bin", "polynomial"],
+          "options": [
+            "date_part",
+            "ratio",
+            "difference",
+            "product",
+            "log",
+            "bin",
+            "polynomial",
+            "cyclical",
+            "lag",
+            "rolling_mean"
+          ],
           "default": null,
           "required": true,
           "level": "basic",
           "label": "Kind",
-          "help": "How the new column is calculated."
+          "help": "How the new column is calculated.",
+          "optionNames": {
+            "date_part": "pandas Series.dt",
+            "ratio": "pandas arithmetic",
+            "difference": "pandas arithmetic",
+            "product": "pandas arithmetic",
+            "log": "numpy.log",
+            "bin": "KBinsDiscretizer(strategy='uniform')",
+            "polynomial": "PolynomialFeatures",
+            "cyclical": "sine and cosine with numpy (like feature-engine's CyclicalFeatures)",
+            "lag": "pandas Series.shift",
+            "rolling_mean": "pandas Series.rolling(...).mean() over the rows above"
+          }
         },
         "sourceColumns": {
           "type": "columns",
@@ -338,7 +494,10 @@
           "options": ["year", "month", "day", "weekday", "hour"],
           "default": null,
           "required": true,
-          "when": { "param": "kind", "equals": "date_part" },
+          "when": {
+            "param": "kind",
+            "equals": "date_part"
+          },
           "level": "basic",
           "label": "Part of the date",
           "help": "Which part of the date to extract."
@@ -348,7 +507,10 @@
           "default": 5,
           "min": 2,
           "max": 100,
-          "when": { "param": "kind", "equals": "bin" },
+          "when": {
+            "param": "kind",
+            "equals": "bin"
+          },
           "level": "advanced",
           "label": "Number of bins",
           "help": "How many groups to split the values into."
@@ -358,10 +520,52 @@
           "default": 2,
           "min": 2,
           "max": 5,
-          "when": { "param": "kind", "equals": "polynomial" },
+          "when": {
+            "param": "kind",
+            "equals": "polynomial"
+          },
           "level": "advanced",
           "label": "Degree",
           "help": "The power to raise the values to."
+        },
+        "period": {
+          "type": "float",
+          "default": null,
+          "required": true,
+          "min": 1,
+          "when": {
+            "param": "kind",
+            "equals": "cyclical"
+          },
+          "level": "basic",
+          "label": "Length of one cycle",
+          "help": "For example 12 for a month number, 7 for a weekday number, 24 for an hour. Makes December sit next to January."
+        },
+        "periods": {
+          "type": "int",
+          "default": 1,
+          "min": 1,
+          "max": 365,
+          "when": {
+            "param": "kind",
+            "equals": "lag"
+          },
+          "level": "basic",
+          "label": "Rows back",
+          "help": "The value from this many rows above. Order the rows by time first; the first rows have nothing above them and stay empty."
+        },
+        "window": {
+          "type": "int",
+          "default": 3,
+          "min": 2,
+          "max": 365,
+          "when": {
+            "param": "kind",
+            "equals": "rolling_mean"
+          },
+          "level": "basic",
+          "label": "Rows to average",
+          "help": "The average of this many rows above (not the current one). Order the rows by time first; the first row has nothing above it and stays empty."
         }
       }
     },
@@ -370,17 +574,28 @@
       "params": {
         "method": {
           "type": "enum",
-          "options": ["variance", "correlation", "kbest", "importance"],
+          "options": ["variance", "correlation", "kbest", "importance", "mutual_info", "rfe"],
           "default": "variance",
           "level": "basic",
           "label": "Method",
-          "help": "How to decide which columns to keep."
+          "help": "How to decide which columns to keep.",
+          "optionNames": {
+            "variance": "VarianceThreshold",
+            "correlation": "pandas DataFrame.corr filter",
+            "kbest": "SelectKBest(f_classif / f_regression)",
+            "importance": "SelectFromModel(RandomForest)",
+            "mutual_info": "SelectKBest(mutual_info_classif / mutual_info_regression)",
+            "rfe": "RFE(estimator=Ridge or LogisticRegression)"
+          }
         },
         "varianceThreshold": {
           "type": "float",
           "default": 0,
           "min": 0,
-          "when": { "param": "method", "equals": "variance" },
+          "when": {
+            "param": "method",
+            "equals": "variance"
+          },
           "level": "advanced",
           "label": "Smallest variance",
           "help": "Columns that vary this little or less are dropped. The default of 0 removes constant columns."
@@ -390,7 +605,10 @@
           "default": 0.95,
           "min": 0.5,
           "max": 1,
-          "when": { "param": "method", "equals": "correlation" },
+          "when": {
+            "param": "method",
+            "equals": "correlation"
+          },
           "level": "advanced",
           "label": "Correlation limit",
           "help": "Of two columns that move together this closely, one is dropped."
@@ -399,7 +617,10 @@
           "type": "int",
           "default": 10,
           "min": 1,
-          "when": { "param": "method", "equals": "kbest" },
+          "when": {
+            "param": "method",
+            "in": ["kbest", "mutual_info", "rfe"]
+          },
           "level": "basic",
           "label": "Columns to keep",
           "help": "How many of the most useful columns to keep."
@@ -407,7 +628,10 @@
         "importanceThreshold": {
           "type": "float",
           "default": null,
-          "when": { "param": "method", "equals": "importance" },
+          "when": {
+            "param": "method",
+            "equals": "importance"
+          },
           "level": "advanced",
           "label": "Importance limit",
           "help": "Columns less important than this are dropped."
@@ -423,7 +647,10 @@
           "default": "pca",
           "level": "basic",
           "label": "Method",
-          "help": "Principal component analysis combines columns into fewer new ones."
+          "help": "Principal component analysis combines columns into fewer new ones.",
+          "optionNames": {
+            "pca": "PCA"
+          }
         },
         "n_components": {
           "type": "number",
@@ -459,12 +686,22 @@
           "default": "random",
           "level": "basic",
           "label": "Method",
-          "help": "Stratified keeps class shares equal in every part. Group keeps rows from one entity together. Time keeps order. None is for clustering."
+          "help": "Stratified keeps class shares equal in every part. Group keeps rows from one entity together. Time keeps order. None is for clustering.",
+          "optionNames": {
+            "random": "train_test_split",
+            "stratified": "train_test_split(stratify=...)",
+            "group": "GroupShuffleSplit",
+            "time": "chronological order",
+            "none": "no split"
+          }
         },
         "stratifyColumn": {
           "type": "column",
           "default": null,
-          "when": { "param": "strategy", "equals": "stratified" },
+          "when": {
+            "param": "strategy",
+            "equals": "stratified"
+          },
           "level": "advanced",
           "label": "Keep shares of",
           "help": "Leave empty to use the target."
@@ -473,7 +710,10 @@
           "type": "column",
           "default": null,
           "required": true,
-          "when": { "param": "strategy", "equals": "group" },
+          "when": {
+            "param": "strategy",
+            "equals": "group"
+          },
           "level": "basic",
           "label": "Group column",
           "help": "Rows with the same value stay in the same part."
@@ -482,7 +722,10 @@
           "type": "column",
           "default": null,
           "required": true,
-          "when": { "param": "strategy", "equals": "time" },
+          "when": {
+            "param": "strategy",
+            "equals": "time"
+          },
           "level": "basic",
           "label": "Time column",
           "help": "Earlier rows go to training, later rows to testing."
@@ -564,7 +807,10 @@
           "type": "enum",
           "options": ["n_clusters", "eps"],
           "default": "n_clusters",
-          "when": { "param": "method", "equals": "sweep" },
+          "when": {
+            "param": "method",
+            "equals": "sweep"
+          },
           "level": "basic",
           "label": "Setting to sweep",
           "help": "The clustering setting to vary."
@@ -572,7 +818,10 @@
         "sweepRange": {
           "type": "floats",
           "default": [2, 10],
-          "when": { "param": "method", "equals": "sweep" },
+          "when": {
+            "param": "method",
+            "equals": "sweep"
+          },
           "level": "basic",
           "label": "Range",
           "help": "The smallest and largest value to try."
@@ -596,7 +845,16 @@
           "default": "holdout",
           "level": "basic",
           "label": "Method",
-          "help": "How the model is checked on rows it was not trained on."
+          "help": "How the model is checked on rows it was not trained on.",
+          "optionNames": {
+            "none": "no check",
+            "holdout": "validation split",
+            "kfold": "KFold",
+            "stratified_kfold": "StratifiedKFold",
+            "repeated_kfold": "RepeatedKFold",
+            "time_series_split": "TimeSeriesSplit",
+            "stability": "repeated fits compared with adjusted_rand_score"
+          }
         },
         "k": {
           "type": "int",
@@ -616,7 +874,10 @@
           "default": 3,
           "min": 2,
           "max": 20,
-          "when": { "param": "method", "equals": "repeated_kfold" },
+          "when": {
+            "param": "method",
+            "equals": "repeated_kfold"
+          },
           "level": "advanced",
           "label": "Repeats",
           "help": "How many times the whole procedure is repeated."
@@ -733,8 +994,16 @@
           "level": "advanced",
           "label": "Fit an intercept",
           "help": "Lets the line start away from zero."
+        },
+        "positive": {
+          "type": "bool",
+          "default": false,
+          "level": "advanced",
+          "label": "Weights above zero only",
+          "help": "Forces every weight to be zero or more."
         }
-      }
+      },
+      "official": "sklearn.linear_model.LinearRegression"
     },
     "ridge": {
       "label": "Ridge regression",
@@ -745,12 +1014,40 @@
           "default": 1,
           "min": 0.0001,
           "max": 1000,
-          "tune": { "range": [0.0001, 1000], "scale": "log" },
+          "tune": {
+            "range": [0.0001, 1000],
+            "scale": "log"
+          },
           "level": "basic",
           "label": "Strength",
           "help": "Higher values keep the model simpler."
+        },
+        "fit_intercept": {
+          "type": "bool",
+          "default": true,
+          "level": "advanced",
+          "label": "Fit an intercept",
+          "help": "Learn a constant offset as well as the weights."
+        },
+        "solver": {
+          "type": "enum",
+          "default": "auto",
+          "options": ["auto", "svd", "cholesky", "lsqr", "sag", "saga"],
+          "level": "advanced",
+          "label": "Solver",
+          "help": "How the weights are found. Auto picks a sensible one."
+        },
+        "tol": {
+          "type": "float",
+          "default": 0.0001,
+          "min": 1e-9,
+          "max": 1,
+          "level": "advanced",
+          "label": "Stopping precision",
+          "help": "Iterative solvers stop when they improve by less than this."
         }
-      }
+      },
+      "official": "sklearn.linear_model.Ridge"
     },
     "lasso": {
       "label": "Lasso regression",
@@ -761,7 +1058,10 @@
           "default": 1,
           "min": 0.0001,
           "max": 1000,
-          "tune": { "range": [0.0001, 1000], "scale": "log" },
+          "tune": {
+            "range": [0.0001, 1000],
+            "scale": "log"
+          },
           "level": "basic",
           "label": "Strength",
           "help": "Higher values push more weights to zero."
@@ -774,8 +1074,40 @@
           "level": "advanced",
           "label": "Most steps",
           "help": "The most iterations the solver may use."
+        },
+        "fit_intercept": {
+          "type": "bool",
+          "default": true,
+          "level": "advanced",
+          "label": "Fit an intercept",
+          "help": "Learn a constant offset as well as the weights."
+        },
+        "tol": {
+          "type": "float",
+          "default": 0.0001,
+          "min": 1e-9,
+          "max": 1,
+          "level": "advanced",
+          "label": "Stopping precision",
+          "help": "The solver stops when it improves by less than this."
+        },
+        "selection": {
+          "type": "enum",
+          "default": "cyclic",
+          "options": ["cyclic", "random"],
+          "level": "advanced",
+          "label": "Order of updates",
+          "help": "Cyclic goes through the columns in turn; random is often faster on many columns."
+        },
+        "positive": {
+          "type": "bool",
+          "default": false,
+          "level": "advanced",
+          "label": "Weights above zero only",
+          "help": "Forces every weight to be zero or more."
         }
-      }
+      },
+      "official": "sklearn.linear_model.Lasso"
     },
     "logistic_regression": {
       "label": "Logistic regression",
@@ -786,7 +1118,10 @@
           "default": 1,
           "min": 0.001,
           "max": 1000,
-          "tune": { "range": [0.001, 1000], "scale": "log" },
+          "tune": {
+            "range": [0.001, 1000],
+            "scale": "log"
+          },
           "level": "basic",
           "label": "Flexibility",
           "help": "Higher values fit the training rows more closely."
@@ -815,8 +1150,25 @@
           "level": "advanced",
           "label": "Class weights",
           "help": "Balanced gives rare classes more weight."
+        },
+        "fit_intercept": {
+          "type": "bool",
+          "default": true,
+          "level": "advanced",
+          "label": "Fit an intercept",
+          "help": "Learn a constant offset as well as the weights."
+        },
+        "tol": {
+          "type": "float",
+          "default": 0.0001,
+          "min": 1e-9,
+          "max": 1,
+          "level": "advanced",
+          "label": "Stopping precision",
+          "help": "The solver stops when it improves by less than this."
         }
-      }
+      },
+      "official": "sklearn.linear_model.LogisticRegression"
     },
     "decision_tree": {
       "label": "Decision tree",
@@ -827,7 +1179,9 @@
           "default": null,
           "min": 1,
           "max": 50,
-          "tune": { "range": [2, 20] },
+          "tune": {
+            "range": [2, 20]
+          },
           "level": "basic",
           "label": "Deepest level",
           "help": "Limits how many questions the tree may ask in a row."
@@ -852,13 +1206,64 @@
         },
         "criterion": {
           "type": "enum",
-          "options": ["gini", "entropy", "squared_error"],
+          "options": [
+            "gini",
+            "entropy",
+            "log_loss",
+            "squared_error",
+            "absolute_error",
+            "friedman_mse",
+            "poisson"
+          ],
           "default": null,
           "level": "advanced",
           "label": "Split quality measure",
-          "help": "Leave empty to use the usual one for the task."
+          "help": "How a split is judged. Leave empty for gini (categories) or squared error (numbers)."
+        },
+        "max_features": {
+          "type": "enum",
+          "default": "all",
+          "options": ["sqrt", "log2", "all"],
+          "level": "advanced",
+          "label": "Columns tried per split",
+          "help": "How many columns each split may look at."
+        },
+        "splitter": {
+          "type": "enum",
+          "default": "best",
+          "options": ["best", "random"],
+          "level": "advanced",
+          "label": "Split choice",
+          "help": "Best picks the strongest split; random picks the best of random candidates."
+        },
+        "max_leaf_nodes": {
+          "type": "int",
+          "default": null,
+          "min": 2,
+          "max": 100000,
+          "level": "advanced",
+          "label": "Most end groups",
+          "help": "Stops the tree growing past this many end groups. Empty means no limit."
+        },
+        "ccp_alpha": {
+          "type": "float",
+          "default": 0,
+          "min": 0,
+          "max": 10,
+          "level": "advanced",
+          "label": "Pruning strength",
+          "help": "Higher values cut back branches that add little."
+        },
+        "class_weight": {
+          "type": "enum",
+          "options": ["balanced"],
+          "default": null,
+          "level": "advanced",
+          "label": "Class weights",
+          "help": "Balanced gives rare classes more weight. Classification only."
         }
-      }
+      },
+      "official": "sklearn.tree.DecisionTreeClassifier / DecisionTreeRegressor"
     },
     "random_forest": {
       "label": "Random forest",
@@ -869,7 +1274,9 @@
           "default": 100,
           "min": 10,
           "max": 1000,
-          "tune": { "range": [50, 500] },
+          "tune": {
+            "range": [50, 500]
+          },
           "level": "basic",
           "label": "Number of trees",
           "help": "More trees are steadier but slower."
@@ -879,7 +1286,9 @@
           "default": null,
           "min": 1,
           "max": 50,
-          "tune": { "range": [3, 30] },
+          "tune": {
+            "range": [3, 30]
+          },
           "level": "basic",
           "label": "Deepest level",
           "help": "Limits how many questions each tree may ask in a row."
@@ -915,8 +1324,61 @@
           "level": "advanced",
           "label": "Class weights",
           "help": "Balanced gives rare classes more weight. Classification only."
+        },
+        "criterion": {
+          "type": "enum",
+          "default": null,
+          "options": [
+            "gini",
+            "entropy",
+            "log_loss",
+            "squared_error",
+            "absolute_error",
+            "friedman_mse",
+            "poisson"
+          ],
+          "level": "advanced",
+          "label": "Split quality measure",
+          "help": "How a split is judged. Leave empty for gini (categories) or squared error (numbers)."
+        },
+        "min_samples_split": {
+          "type": "int",
+          "default": 2,
+          "min": 2,
+          "max": 200,
+          "level": "advanced",
+          "label": "Rows needed to split",
+          "help": "A group smaller than this is not split further."
+        },
+        "max_leaf_nodes": {
+          "type": "int",
+          "default": null,
+          "min": 2,
+          "max": 100000,
+          "level": "advanced",
+          "label": "Most end groups per tree",
+          "help": "Stops each tree growing past this many end groups. Empty means no limit."
+        },
+        "ccp_alpha": {
+          "type": "float",
+          "default": 0,
+          "min": 0,
+          "max": 10,
+          "level": "advanced",
+          "label": "Pruning strength",
+          "help": "Higher values cut back branches that add little."
+        },
+        "max_samples": {
+          "type": "float",
+          "default": null,
+          "min": 0.05,
+          "max": 1,
+          "level": "advanced",
+          "label": "Share of rows per tree",
+          "help": "With resampling on, each tree trains on this share of the rows. Empty means all rows."
         }
-      }
+      },
+      "official": "sklearn.ensemble.RandomForestClassifier / RandomForestRegressor"
     },
     "gradient_boosting": {
       "label": "Gradient boosting",
@@ -927,7 +1389,9 @@
           "default": 100,
           "min": 10,
           "max": 2000,
-          "tune": { "range": [50, 600] },
+          "tune": {
+            "range": [50, 600]
+          },
           "level": "basic",
           "label": "Number of rounds",
           "help": "Each round adds a small tree that corrects the last."
@@ -937,7 +1401,10 @@
           "default": 0.1,
           "min": 0.001,
           "max": 1,
-          "tune": { "range": [0.01, 0.5], "scale": "log" },
+          "tune": {
+            "range": [0.01, 0.5],
+            "scale": "log"
+          },
           "level": "basic",
           "label": "Learning rate",
           "help": "Smaller values learn more slowly and more carefully."
@@ -947,7 +1414,9 @@
           "default": 3,
           "min": 1,
           "max": 15,
-          "tune": { "range": [2, 10] },
+          "tune": {
+            "range": [2, 10]
+          },
           "level": "basic",
           "label": "Deepest level",
           "help": "Limits the size of each small tree."
@@ -969,8 +1438,54 @@
           "level": "advanced",
           "label": "Stop when not improving for",
           "help": "Stops after this many rounds without improvement on the validation rows."
+        },
+        "min_child_weight": {
+          "type": "float",
+          "default": 1,
+          "min": 0,
+          "max": 100,
+          "level": "advanced",
+          "label": "Smallest group weight",
+          "help": "Higher values stop the trees making splits for very few rows."
+        },
+        "colsample_bytree": {
+          "type": "float",
+          "default": 1,
+          "min": 0.1,
+          "max": 1,
+          "level": "advanced",
+          "label": "Share of columns per tree",
+          "help": "Below 1, each tree sees a random part of the columns."
+        },
+        "gamma": {
+          "type": "float",
+          "default": 0,
+          "min": 0,
+          "max": 100,
+          "level": "advanced",
+          "label": "Smallest gain to split",
+          "help": "A split is made only if it improves the loss by at least this."
+        },
+        "reg_alpha": {
+          "type": "float",
+          "default": 0,
+          "min": 0,
+          "max": 100,
+          "level": "advanced",
+          "label": "L1 penalty",
+          "help": "Higher values push leaf weights to zero."
+        },
+        "reg_lambda": {
+          "type": "float",
+          "default": 1,
+          "min": 0,
+          "max": 100,
+          "level": "advanced",
+          "label": "L2 penalty",
+          "help": "Higher values keep the leaf weights small."
         }
-      }
+      },
+      "official": "xgboost.XGBClassifier / XGBRegressor"
     },
     "knn": {
       "label": "Nearest neighbours",
@@ -981,7 +1496,9 @@
           "default": 5,
           "min": 1,
           "max": 100,
-          "tune": { "range": [3, 30] },
+          "tune": {
+            "range": [3, 30]
+          },
           "level": "basic",
           "label": "Neighbours",
           "help": "How many similar rows vote on the answer."
@@ -1001,8 +1518,26 @@
           "level": "advanced",
           "label": "Distance",
           "help": "How closeness between rows is measured."
+        },
+        "leaf_size": {
+          "type": "int",
+          "default": 30,
+          "min": 5,
+          "max": 200,
+          "level": "advanced",
+          "label": "Leaf size",
+          "help": "Affects the speed of the tree-based search, not the answer."
+        },
+        "neighbor_search": {
+          "type": "enum",
+          "default": "auto",
+          "options": ["auto", "ball_tree", "kd_tree", "brute"],
+          "level": "advanced",
+          "label": "Search method",
+          "help": "How neighbours are found (the library's `algorithm` setting; renamed here because every model already has a setting called algorithm). Auto picks by the size of the data."
         }
-      }
+      },
+      "official": "sklearn.neighbors.KNeighborsClassifier / KNeighborsRegressor"
     },
     "svm": {
       "label": "Support vector machine",
@@ -1013,7 +1548,10 @@
           "default": 1,
           "min": 0.01,
           "max": 1000,
-          "tune": { "range": [0.01, 1000], "scale": "log" },
+          "tune": {
+            "range": [0.01, 1000],
+            "scale": "log"
+          },
           "level": "basic",
           "label": "Flexibility",
           "help": "Higher values fit the training rows more closely."
@@ -1038,12 +1576,49 @@
           "default": 3,
           "min": 2,
           "max": 6,
-          "when": { "param": "kernel", "equals": "poly" },
+          "when": {
+            "param": "kernel",
+            "equals": "poly"
+          },
           "level": "advanced",
           "label": "Degree",
           "help": "The power used by the polynomial shape."
+        },
+        "shrinking": {
+          "type": "bool",
+          "default": true,
+          "level": "advanced",
+          "label": "Shrinking heuristic",
+          "help": "Speeds up training without changing the answer much."
+        },
+        "tol": {
+          "type": "float",
+          "default": 0.001,
+          "min": 1e-9,
+          "max": 1,
+          "level": "advanced",
+          "label": "Stopping precision",
+          "help": "Training stops when it improves by less than this."
+        },
+        "epsilon": {
+          "type": "float",
+          "default": 0.1,
+          "min": 0,
+          "max": 100,
+          "level": "advanced",
+          "label": "Error tolerance (numbers only)",
+          "help": "Errors smaller than this cost nothing. Only used when predicting a number."
+        },
+        "class_weight": {
+          "type": "enum",
+          "options": ["balanced"],
+          "default": null,
+          "level": "advanced",
+          "label": "Class weights",
+          "help": "Balanced gives rare classes more weight. Classification only."
         }
-      }
+      },
+      "official": "sklearn.svm.SVC / SVR"
     },
     "naive_bayes": {
       "label": "Naive Bayes",
@@ -1054,12 +1629,16 @@
           "default": 1e-9,
           "min": 1e-12,
           "max": 0.001,
-          "tune": { "range": [1e-12, 0.001], "scale": "log" },
+          "tune": {
+            "range": [1e-12, 0.001],
+            "scale": "log"
+          },
           "level": "advanced",
           "label": "Smoothing",
           "help": "Adds a little spread so no column is treated as exact."
         }
-      }
+      },
+      "official": "sklearn.naive_bayes.GaussianNB"
     },
     "mlp": {
       "label": "Neural network",
@@ -1092,9 +1671,12 @@
         "learning_rate": {
           "type": "float",
           "default": 0.001,
-          "min": 0.00001,
+          "min": 1e-5,
           "max": 0.5,
-          "tune": { "range": [0.0001, 0.1], "scale": "log" },
+          "tune": {
+            "range": [0.0001, 0.1],
+            "scale": "log"
+          },
           "level": "basic",
           "label": "Learning rate",
           "help": "Smaller values learn more slowly and more carefully."
@@ -1138,12 +1720,25 @@
           "default": 10,
           "min": 1,
           "max": 100,
-          "when": { "param": "early_stopping", "equals": true },
+          "when": {
+            "param": "early_stopping",
+            "equals": true
+          },
           "level": "advanced",
           "label": "Patience",
           "help": "How many passes to wait for an improvement before stopping."
+        },
+        "tol": {
+          "type": "float",
+          "default": 0.0001,
+          "min": 1e-9,
+          "max": 1,
+          "level": "advanced",
+          "label": "Stopping precision",
+          "help": "Training stops early when the loss improves by less than this."
         }
-      }
+      },
+      "official": "sklearn.neural_network.MLPClassifier / MLPRegressor"
     },
     "kmeans": {
       "label": "K-means",
@@ -1185,7 +1780,8 @@
           "label": "Attempts",
           "help": "How many starting points to try. The best result is kept."
         }
-      }
+      },
+      "official": "sklearn.cluster.KMeans"
     },
     "dbscan": {
       "label": "DBSCAN",
@@ -1209,7 +1805,8 @@
           "label": "Rows needed for a group",
           "help": "How many close rows make a dense area."
         }
-      }
+      },
+      "official": "sklearn.cluster.DBSCAN"
     },
     "hierarchical": {
       "label": "Hierarchical clustering",
@@ -1233,7 +1830,581 @@
           "label": "How groups merge",
           "help": "The rule for joining two groups."
         }
-      }
+      },
+      "official": "sklearn.cluster.AgglomerativeClustering"
+    },
+    "elastic_net": {
+      "label": "Elastic net regression",
+      "tasks": ["regression"],
+      "params": {
+        "alpha": {
+          "type": "float",
+          "default": 1,
+          "min": 0.0001,
+          "max": 1000,
+          "tune": {
+            "range": [0.0001, 1000],
+            "scale": "log"
+          },
+          "level": "basic",
+          "label": "Strength",
+          "help": "Higher values shrink the weights more."
+        },
+        "l1_ratio": {
+          "type": "float",
+          "default": 0.5,
+          "min": 0,
+          "max": 1,
+          "tune": {
+            "range": [0.05, 0.95]
+          },
+          "level": "basic",
+          "label": "Lasso share",
+          "help": "0 behaves like ridge (weights shrink), 1 like lasso (weights drop to zero). In between mixes both."
+        },
+        "max_iter": {
+          "type": "int",
+          "default": 1000,
+          "min": 100,
+          "max": 100000,
+          "level": "advanced",
+          "label": "Most steps",
+          "help": "The most iterations the solver may use."
+        },
+        "fit_intercept": {
+          "type": "bool",
+          "default": true,
+          "level": "advanced",
+          "label": "Fit an intercept",
+          "help": "Learn a constant offset as well as the weights."
+        },
+        "tol": {
+          "type": "float",
+          "default": 0.0001,
+          "min": 1e-9,
+          "max": 1,
+          "level": "advanced",
+          "label": "Stopping precision",
+          "help": "The solver stops when it improves by less than this."
+        },
+        "selection": {
+          "type": "enum",
+          "default": "cyclic",
+          "options": ["cyclic", "random"],
+          "level": "advanced",
+          "label": "Order of updates",
+          "help": "Cyclic goes through the columns in turn; random is often faster on many columns."
+        },
+        "positive": {
+          "type": "bool",
+          "default": false,
+          "level": "advanced",
+          "label": "Weights above zero only",
+          "help": "Forces every weight to be zero or more."
+        }
+      },
+      "official": "sklearn.linear_model.ElasticNet"
+    },
+    "extra_trees": {
+      "label": "Extra trees",
+      "tasks": ["regression", "classification"],
+      "params": {
+        "n_estimators": {
+          "type": "int",
+          "default": 100,
+          "min": 10,
+          "max": 1000,
+          "tune": {
+            "range": [50, 500]
+          },
+          "level": "basic",
+          "label": "Number of trees",
+          "help": "More trees are steadier but slower."
+        },
+        "max_depth": {
+          "type": "int",
+          "default": null,
+          "min": 1,
+          "max": 50,
+          "tune": {
+            "range": [3, 30]
+          },
+          "level": "basic",
+          "label": "Deepest level",
+          "help": "Limits how many questions each tree may ask in a row."
+        },
+        "min_samples_leaf": {
+          "type": "int",
+          "default": 1,
+          "min": 1,
+          "max": 50,
+          "level": "advanced",
+          "label": "Rows needed per end group",
+          "help": "Every final group keeps at least this many rows."
+        },
+        "max_features": {
+          "type": "enum",
+          "options": ["sqrt", "log2", "all"],
+          "default": "sqrt",
+          "level": "advanced",
+          "label": "Columns tried per split",
+          "help": "How many columns each split may look at."
+        },
+        "bootstrap": {
+          "type": "bool",
+          "default": false,
+          "level": "advanced",
+          "label": "Resample rows",
+          "help": "Each tree trains on a random resample of the rows. Extra trees normally use every row."
+        },
+        "class_weight": {
+          "type": "enum",
+          "options": ["balanced"],
+          "default": null,
+          "level": "advanced",
+          "label": "Class weights",
+          "help": "Balanced gives rare classes more weight. Classification only."
+        },
+        "criterion": {
+          "type": "enum",
+          "default": null,
+          "options": [
+            "gini",
+            "entropy",
+            "log_loss",
+            "squared_error",
+            "absolute_error",
+            "friedman_mse",
+            "poisson"
+          ],
+          "level": "advanced",
+          "label": "Split quality measure",
+          "help": "How a split is judged. Leave empty for gini (categories) or squared error (numbers)."
+        },
+        "min_samples_split": {
+          "type": "int",
+          "default": 2,
+          "min": 2,
+          "max": 200,
+          "level": "advanced",
+          "label": "Rows needed to split",
+          "help": "A group smaller than this is not split further."
+        },
+        "max_leaf_nodes": {
+          "type": "int",
+          "default": null,
+          "min": 2,
+          "max": 100000,
+          "level": "advanced",
+          "label": "Most end groups per tree",
+          "help": "Stops each tree growing past this many end groups. Empty means no limit."
+        },
+        "ccp_alpha": {
+          "type": "float",
+          "default": 0,
+          "min": 0,
+          "max": 10,
+          "level": "advanced",
+          "label": "Pruning strength",
+          "help": "Higher values cut back branches that add little."
+        },
+        "max_samples": {
+          "type": "float",
+          "default": null,
+          "min": 0.05,
+          "max": 1,
+          "level": "advanced",
+          "label": "Share of rows per tree",
+          "help": "With resampling on, each tree trains on this share of the rows. Empty means all rows."
+        }
+      },
+      "official": "sklearn.ensemble.ExtraTreesClassifier / ExtraTreesRegressor"
+    },
+    "adaboost": {
+      "label": "AdaBoost",
+      "tasks": ["regression", "classification"],
+      "params": {
+        "n_estimators": {
+          "type": "int",
+          "default": 50,
+          "min": 10,
+          "max": 1000,
+          "tune": {
+            "range": [20, 300]
+          },
+          "level": "basic",
+          "label": "Number of rounds",
+          "help": "Each round adds a small tree that focuses on the rows the earlier ones got wrong."
+        },
+        "learning_rate": {
+          "type": "float",
+          "default": 1,
+          "min": 0.01,
+          "max": 10,
+          "tune": {
+            "range": [0.01, 2],
+            "scale": "log"
+          },
+          "level": "basic",
+          "label": "Learning rate",
+          "help": "How much each round counts. Lower is steadier but needs more rounds."
+        },
+        "max_depth": {
+          "type": "int",
+          "default": null,
+          "min": 1,
+          "max": 20,
+          "level": "advanced",
+          "label": "Depth of each small tree",
+          "help": "Empty uses the library's choice (1 for categories, 3 for numbers)."
+        },
+        "loss": {
+          "type": "enum",
+          "default": "linear",
+          "options": ["linear", "square", "exponential"],
+          "level": "advanced",
+          "label": "Error shape (numbers only)",
+          "help": "How each row's error is weighed when predicting a number."
+        }
+      },
+      "official": "sklearn.ensemble.AdaBoostClassifier / AdaBoostRegressor"
+    },
+    "hist_gradient_boosting": {
+      "label": "Histogram gradient boosting",
+      "tasks": ["regression", "classification"],
+      "params": {
+        "max_iter": {
+          "type": "int",
+          "default": 100,
+          "min": 10,
+          "max": 2000,
+          "tune": {
+            "range": [50, 500]
+          },
+          "level": "basic",
+          "label": "Number of rounds",
+          "help": "Each round adds a tree that corrects the errors so far."
+        },
+        "learning_rate": {
+          "type": "float",
+          "default": 0.1,
+          "min": 0.005,
+          "max": 1,
+          "tune": {
+            "range": [0.01, 0.3],
+            "scale": "log"
+          },
+          "level": "basic",
+          "label": "Learning rate",
+          "help": "How much each round counts. Lower is steadier but needs more rounds."
+        },
+        "max_depth": {
+          "type": "int",
+          "default": null,
+          "min": 1,
+          "max": 50,
+          "tune": {
+            "range": [2, 12]
+          },
+          "level": "basic",
+          "label": "Deepest level",
+          "help": "Limits how many questions each tree may ask in a row."
+        },
+        "min_samples_leaf": {
+          "type": "int",
+          "default": 20,
+          "min": 1,
+          "max": 500,
+          "level": "advanced",
+          "label": "Rows needed per end group",
+          "help": "Every final group keeps at least this many rows."
+        },
+        "l2_regularization": {
+          "type": "float",
+          "default": 0,
+          "min": 0,
+          "max": 100,
+          "level": "advanced",
+          "label": "L2 penalty",
+          "help": "Higher values keep the trees simpler."
+        },
+        "class_weight": {
+          "type": "enum",
+          "options": ["balanced"],
+          "default": null,
+          "level": "advanced",
+          "label": "Class weights",
+          "help": "Balanced gives rare classes more weight. Classification only."
+        },
+        "max_leaf_nodes": {
+          "type": "int",
+          "default": 31,
+          "min": 2,
+          "max": 512,
+          "level": "advanced",
+          "label": "Leaves per tree",
+          "help": "More leaves fit finer detail and overfit sooner."
+        },
+        "max_bins": {
+          "type": "int",
+          "default": 255,
+          "min": 2,
+          "max": 255,
+          "level": "advanced",
+          "label": "Value bins per column",
+          "help": "Columns are cut into this many bins before the trees look at them."
+        }
+      },
+      "official": "sklearn.ensemble.HistGradientBoostingClassifier / HistGradientBoostingRegressor"
+    },
+    "lightgbm": {
+      "label": "LightGBM",
+      "tasks": ["regression", "classification"],
+      "params": {
+        "n_estimators": {
+          "type": "int",
+          "default": 100,
+          "min": 10,
+          "max": 2000,
+          "tune": {
+            "range": [50, 500]
+          },
+          "level": "basic",
+          "label": "Number of rounds",
+          "help": "Each round adds a tree that corrects the errors so far."
+        },
+        "learning_rate": {
+          "type": "float",
+          "default": 0.1,
+          "min": 0.005,
+          "max": 1,
+          "tune": {
+            "range": [0.01, 0.3],
+            "scale": "log"
+          },
+          "level": "basic",
+          "label": "Learning rate",
+          "help": "How much each round counts. Lower is steadier but needs more rounds."
+        },
+        "num_leaves": {
+          "type": "int",
+          "default": 31,
+          "min": 2,
+          "max": 512,
+          "tune": {
+            "range": [8, 128]
+          },
+          "level": "basic",
+          "label": "Leaves per tree",
+          "help": "More leaves fit finer detail and overfit sooner."
+        },
+        "max_depth": {
+          "type": "int",
+          "default": null,
+          "min": 1,
+          "max": 50,
+          "level": "basic",
+          "label": "Deepest level",
+          "help": "Limits how many questions each tree may ask in a row. Empty means no limit."
+        },
+        "min_child_samples": {
+          "type": "int",
+          "default": 20,
+          "min": 1,
+          "max": 500,
+          "level": "advanced",
+          "label": "Rows needed per leaf",
+          "help": "Every leaf keeps at least this many rows."
+        },
+        "subsample": {
+          "type": "float",
+          "default": 1,
+          "min": 0.1,
+          "max": 1,
+          "level": "advanced",
+          "label": "Share of rows per tree",
+          "help": "Below 1, each tree sees a random part of the rows."
+        },
+        "colsample_bytree": {
+          "type": "float",
+          "default": 1,
+          "min": 0.1,
+          "max": 1,
+          "level": "advanced",
+          "label": "Share of columns per tree",
+          "help": "Below 1, each tree sees a random part of the columns."
+        },
+        "reg_alpha": {
+          "type": "float",
+          "default": 0,
+          "min": 0,
+          "max": 100,
+          "level": "advanced",
+          "label": "L1 penalty",
+          "help": "Higher values push leaf weights to zero."
+        },
+        "reg_lambda": {
+          "type": "float",
+          "default": 0,
+          "min": 0,
+          "max": 100,
+          "level": "advanced",
+          "label": "L2 penalty",
+          "help": "Higher values keep the leaf weights small."
+        },
+        "class_weight": {
+          "type": "enum",
+          "options": ["balanced"],
+          "default": null,
+          "level": "advanced",
+          "label": "Class weights",
+          "help": "Balanced gives rare classes more weight. Classification only."
+        },
+        "min_split_gain": {
+          "type": "float",
+          "default": 0,
+          "min": 0,
+          "max": 100,
+          "level": "advanced",
+          "label": "Smallest gain to split",
+          "help": "A split is made only if it improves the loss by at least this."
+        },
+        "max_bin": {
+          "type": "int",
+          "default": 255,
+          "min": 2,
+          "max": 1024,
+          "level": "advanced",
+          "label": "Value bins per column",
+          "help": "Columns are cut into this many bins before the trees look at them."
+        }
+      },
+      "official": "lightgbm.LGBMClassifier / LGBMRegressor"
+    },
+    "bagging": {
+      "label": "Bagging",
+      "tasks": ["regression", "classification"],
+      "params": {
+        "base_model": {
+          "type": "enum",
+          "default": "decision_tree",
+          "options": ["decision_tree", "linear", "knn"],
+          "level": "basic",
+          "label": "Model to repeat",
+          "help": "The simple model that is trained again on each random draw of the rows."
+        },
+        "n_estimators": {
+          "type": "int",
+          "default": 10,
+          "min": 2,
+          "max": 200,
+          "tune": {
+            "range": [5, 100]
+          },
+          "level": "basic",
+          "label": "Number of copies",
+          "help": "How many copies are trained and combined."
+        },
+        "max_samples": {
+          "type": "float",
+          "default": 1,
+          "min": 0.1,
+          "max": 1,
+          "tune": {
+            "range": [0.3, 1]
+          },
+          "level": "basic",
+          "label": "Share of rows per copy",
+          "help": "Each copy sees this share of the rows."
+        },
+        "max_features": {
+          "type": "float",
+          "default": 1,
+          "min": 0.1,
+          "max": 1,
+          "level": "advanced",
+          "label": "Share of columns per copy",
+          "help": "Each copy sees this share of the columns."
+        },
+        "bootstrap": {
+          "type": "bool",
+          "default": true,
+          "level": "advanced",
+          "label": "Resample rows",
+          "help": "Draw rows with replacement."
+        }
+      },
+      "official": "sklearn.ensemble.BaggingClassifier / BaggingRegressor"
+    },
+    "voting": {
+      "label": "Voting ensemble",
+      "tasks": ["regression", "classification"],
+      "params": {
+        "members": {
+          "type": "strings",
+          "default": ["linear", "random_forest", "knn"],
+          "options": [
+            "linear",
+            "decision_tree",
+            "random_forest",
+            "extra_trees",
+            "hist_gradient_boosting",
+            "knn",
+            "naive_bayes"
+          ],
+          "level": "basic",
+          "label": "Models that vote",
+          "help": "Each member is trained with its usual settings and the answers are averaged (numbers) or voted on (categories). Choose at least two."
+        },
+        "voting": {
+          "type": "enum",
+          "default": "soft",
+          "options": ["soft", "hard"],
+          "level": "advanced",
+          "label": "How categories are combined",
+          "help": "Soft averages the probabilities; hard counts votes. Numbers are always averaged."
+        }
+      },
+      "official": "sklearn.ensemble.VotingClassifier / VotingRegressor"
+    },
+    "stacking": {
+      "label": "Stacking ensemble",
+      "tasks": ["regression", "classification"],
+      "params": {
+        "members": {
+          "type": "strings",
+          "default": ["linear", "random_forest", "knn"],
+          "options": [
+            "linear",
+            "decision_tree",
+            "random_forest",
+            "extra_trees",
+            "hist_gradient_boosting",
+            "knn",
+            "naive_bayes"
+          ],
+          "level": "basic",
+          "label": "Models to stack",
+          "help": "Each member is trained with its usual settings. A final simple model learns how to combine their answers. Choose at least two."
+        },
+        "cv": {
+          "type": "int",
+          "default": 5,
+          "min": 2,
+          "max": 10,
+          "level": "advanced",
+          "label": "Folds for the final model",
+          "help": "The final model learns from answers the members gave on rows they were not trained on."
+        },
+        "passthrough": {
+          "type": "bool",
+          "default": false,
+          "level": "advanced",
+          "label": "Give the final model the columns too",
+          "help": "The final model also sees the original columns, not only the members' answers."
+        }
+      },
+      "official": "sklearn.ensemble.StackingClassifier / StackingRegressor"
     }
   }
 }

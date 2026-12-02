@@ -65,6 +65,14 @@ MODEL_IMPORTS = {
     "linear_regression": "from sklearn.linear_model import LinearRegression",
     "ridge": "from sklearn.linear_model import Ridge",
     "lasso": "from sklearn.linear_model import Lasso",
+    "elastic_net": "from sklearn.linear_model import ElasticNet",
+    "extra_trees": "from sklearn.ensemble import ExtraTreesClassifier, ExtraTreesRegressor",
+    "lightgbm": "from lightgbm import LGBMClassifier, LGBMRegressor",
+    "bagging": "from sklearn.ensemble import BaggingClassifier, BaggingRegressor",
+    "voting": "from sklearn.ensemble import VotingClassifier, VotingRegressor",
+    "stacking": "from sklearn.ensemble import StackingClassifier, StackingRegressor",
+    "adaboost": "from sklearn.ensemble import AdaBoostClassifier, AdaBoostRegressor",
+    "hist_gradient_boosting": "from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor",
     "logistic_regression": "from sklearn.linear_model import LogisticRegression",
     "decision_tree": "from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor",
     "random_forest": "from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor",
@@ -182,7 +190,12 @@ class Writer:
 
     def impute(self, node: dict, p: dict) -> None:
         fn, strategy, cols = f"impute_{_safe(node['id'])}", p["strategy"], p["columns"]
-        if strategy == "knn":
+        if strategy == "iterative":
+            self.imports.add("from sklearn.experimental import enable_iterative_imputer  # noqa: F401")
+            self.imports.add("from sklearn.impute import IterativeImputer")
+            learn = fill("knn = IterativeImputer(max_iter=10, random_state=0).fit(parts[\"train\"][@cols@])", cols=cols)
+            fillcode = f"    frame[{lit(cols)}] = knn.transform(frame[{lit(cols)}])"
+        elif strategy == "knn":
             self.imports.add("from sklearn.impute import KNNImputer")
             learn = fill("knn = KNNImputer(n_neighbors=@k@).fit(parts[\"train\"][@cols@])", k=p["knnNeighbors"], cols=cols)
             fillcode = f"    frame[{lit(cols)}] = knn.transform(frame[{lit(cols)}])"
@@ -199,6 +212,18 @@ class Writer:
 
     def handle_outliers(self, node: dict, p: dict) -> None:
         fn, method, cols = f"outliers_{_safe(node['id'])}", p["method"], p["columns"]
+        action = p["action"]
+        if method == "isolation_forest":
+            if action == "clip":
+                raise ValueError("E_INVALID_PARAM: the isolation forest can flag or remove rows, not clip them")
+            self.imports.add("from sklearn.ensemble import IsolationForest")
+            keep = ("    frame[\"outlier_isolation\"] = unusual.astype(\"int8\")" if action == "flag"
+                    else "    if part == \"train\":  # only training rows are removed\n        frame = frame[~unusual].reset_index(drop=True)")
+            self.add(f"Handle outliers (isolation forest, {action})", "Learns which rows look unusual from the training rows only.",
+                     f"OUTLIER_COLUMNS = {lit(cols)}\nforest = IsolationForest(contamination={lit(p['contamination'])}, random_state=0).fit(parts[\"train\"][OUTLIER_COLUMNS])\n\n\n"
+                     f"def {fn}(frame, part):\n    frame = frame.copy()\n    unusual = pd.Series(forest.predict(frame[OUTLIER_COLUMNS]) == -1, index=frame.index)\n"
+                     f"{keep}\n    return frame\n\n\n{self.apply(fn, True)}")
+            return
         if method == "iqr":
             bound = "q1, q3 = s.quantile(0.25), s.quantile(0.75)\n    bounds[c] = (q1 - T * (q3 - q1), q3 + T * (q3 - q1))"
         elif method == "zscore":
@@ -218,6 +243,37 @@ class Writer:
 
     def encode(self, node: dict, p: dict) -> None:
         fn, method, cols = f"encode_{_safe(node['id'])}", p["method"], p["columns"]
+        if method == "tfidf":
+            self.imports.add("from sklearn.feature_extraction.text import TfidfVectorizer")
+            self.add("Turn text into numbers (TF-IDF)", "Keeps the most common words and word pairs of the training rows, one number column each.",
+                     fill("ENCODE_COLUMNS = @cols@\nvectorizers = {c: TfidfVectorizer(max_features=@n@, ngram_range=(1, 2)).fit(parts[\"train\"][c].fillna(\"\").astype(str)) for c in ENCODE_COLUMNS}\n\n\n"
+                          "def @fn@(frame, part):\n    frame = frame.copy()\n    for c in ENCODE_COLUMNS:\n        vectorizer = vectorizers[c]\n"
+                          "        matrix = vectorizer.transform(frame[c].fillna(\"\").astype(str)).toarray()\n"
+                          "        words = {f\"{c}_tfidf_{w}\": matrix[:, i].astype(\"float64\") for i, w in enumerate(vectorizer.get_feature_names_out())}\n"
+                          "        frame = frame.drop(columns=[c]).assign(**words)\n    return frame\n\n\n@apply@",
+                          cols=cols, n=p["tfidfFeatures"], fn=fn, apply=self.apply(fn, True)))
+            return
+        if method == "target":
+            self.imports.add("from sklearn.preprocessing import TargetEncoder")
+            smooth = "auto" if p["smooth"] is None else float(p["smooth"])
+            self.add("Turn categories into numbers (target encoding)",
+                     "Each value becomes the average answer of the training rows that have it. Training rows are encoded from the other folds, so a row's own answer never reaches its own value.",
+                     fill("ENCODE_COLUMNS = @cols@\nte = TargetEncoder(smooth=@smooth@, cv=@cv@, shuffle=True, random_state=SEED)\n"
+                          "train_encoded = te.fit_transform(parts[\"train\"][ENCODE_COLUMNS], parts[\"train\"][TARGET])\n"
+                          "te_names = list(ENCODE_COLUMNS) if len(te.get_feature_names_out()) == len(ENCODE_COLUMNS) else [str(n) for n in te.get_feature_names_out()]\n\n\n"
+                          "def @fn@(frame, part):\n    values = train_encoded if part == \"train\" else te.transform(frame[ENCODE_COLUMNS])\n"
+                          "    frame = frame.drop(columns=ENCODE_COLUMNS)\n    return frame.assign(**{n: values[:, i].astype(\"float64\") for i, n in enumerate(te_names)})\n\n\n@apply@",
+                          cols=cols, smooth=lit(smooth), cv=p["cv"], fn=fn, apply=self.apply(fn, True)))
+            return
+        if method == "hashing":
+            self.imports.add("from sklearn.feature_extraction import FeatureHasher")
+            self.add("Turn categories into numbers (hashing)", "Hashes each value into a fixed number of columns. Nothing is learned from the data.",
+                     fill("ENCODE_COLUMNS = @cols@\n\n\ndef @fn@(frame, part):\n    frame = frame.copy()\n    for c in ENCODE_COLUMNS:\n"
+                          "        hashed = FeatureHasher(n_features=@n@, input_type=\"string\", alternate_sign=False).transform([[str(v)] for v in frame[c]]).toarray()\n"
+                          "        new = {f\"{c}_h{i}\": hashed[:, i].astype(\"float64\") for i in range(@n@)}\n"
+                          "        frame = frame.drop(columns=[c]).assign(**new)\n    return frame\n\n\n@apply@",
+                          cols=cols, fn=fn, n=p["hashBuckets"], apply=self.apply(fn, True)))
+            return
         learn = fill(
             "ENCODE_COLUMNS = @cols@\nkept, has_other, freq = {}, {}, {}\nfor c in ENCODE_COLUMNS:\n"
             "    counts = parts[\"train\"][c].value_counts(dropna=True)\n    keep = list(counts.index[:@limit@]) if @limit@ else list(counts.index)\n"
@@ -250,8 +306,11 @@ class Writer:
     def scale(self, node: dict, p: dict) -> None:
         fn, method = f"scale_{_safe(node['id'])}", p["method"]
         cls = {"standard": "StandardScaler()", "minmax": f"MinMaxScaler(feature_range={lit(tuple(p.get('featureRange') or (0, 1)))})",
-               "robust": "RobustScaler()"}.get(method, "MaxAbsScaler()")
-        self.imports.add("from sklearn.preprocessing import MaxAbsScaler, MinMaxScaler, RobustScaler, StandardScaler")
+               "robust": "RobustScaler()", "yeojohnson": 'PowerTransformer(method="yeo-johnson")', "boxcox": 'PowerTransformer(method="box-cox")',
+               "quantile_uniform": 'QuantileTransformer(output_distribution="uniform", n_quantiles=min(1000, len(parts["train"])), random_state=0)',
+               "quantile_normal": 'QuantileTransformer(output_distribution="normal", n_quantiles=min(1000, len(parts["train"])), random_state=0)',
+               }.get(method, "MaxAbsScaler()")
+        self.imports.add("from sklearn.preprocessing import MaxAbsScaler, MinMaxScaler, PowerTransformer, QuantileTransformer, RobustScaler, StandardScaler")
         self.add(f"Scale numbers ({method})", "Learns the scaling from the training rows only.",
                  fill("SCALE_COLUMNS = @cols@\nscaler = @cls@.fit(parts[\"train\"][SCALE_COLUMNS])\n\n\ndef @fn@(frame, part):\n    frame = frame.copy()\n"
                       "    frame[SCALE_COLUMNS] = scaler.transform(frame[SCALE_COLUMNS]).astype(\"float64\")\n    return frame\n\n\n@apply@",
@@ -270,6 +329,14 @@ class Writer:
             if method == "kbest":
                 self.imports.add("from sklearn.feature_selection import SelectKBest, f_classif, f_regression")
                 body = x + f"chooser = SelectKBest({'f_classif' if clf else 'f_regression'}, k=min({lit(p['k'])}, len(cols))).fit(x, y)\nkeep = set(np.array(cols)[chooser.get_support()])\ndrop = [c for c in cols if c not in keep]"
+            elif method == "mutual_info":
+                self.imports.add("from sklearn.feature_selection import SelectKBest, mutual_info_classif, mutual_info_regression")
+                base = "mutual_info_classif" if clf else "mutual_info_regression"
+                body = x + f"chooser = SelectKBest(lambda a, b: {base}(a, b, random_state=SEED), k=min({lit(p['k'])}, len(cols))).fit(x, y)\nkeep = set(np.array(cols)[chooser.get_support()])\ndrop = [c for c in cols if c not in keep]"
+            elif method == "rfe":
+                self.imports.add("from sklearn.feature_selection import RFE")
+                self.imports.add("from sklearn.linear_model import LogisticRegression, Ridge")
+                body = x + f"chooser = RFE({'LogisticRegression(max_iter=1000)' if clf else 'Ridge()'}, n_features_to_select=min({lit(p['k'])}, len(cols))).fit(x, y)\nkeep = set(np.array(cols)[chooser.get_support()])\ndrop = [c for c in cols if c not in keep]"
             else:
                 self.imports.add("from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor")
                 limit = "forest.feature_importances_.mean()" if p["importanceThreshold"] is None else lit(p["importanceThreshold"])
@@ -303,8 +370,19 @@ class Writer:
             value = f"{a} - {b}"
         elif kind == "product":
             value = f"{a} * {b}"
+        elif kind == "cyclical":
+            period = lit(p["period"])
+            self.add(f"New columns {name}_sin and {name}_cos", f"Turns {sources[0]} into a point on a circle of length {p['period']}, so the end of the cycle sits next to its start.",
+                     f"def {fn}(frame, part=None):\n    angle = 2 * np.pi * frame[{lit(sources[0])}] / {period}\n"
+                     f"    return frame.assign(**{{{lit(name + '_sin')}: np.sin(angle).astype(\"float64\"), {lit(name + '_cos')}: np.cos(angle).astype(\"float64\")}})\n\n\n"
+                     + (f"parts = apply_all(parts, {fn})" if self.split_done else f"df = {fn}(df)"))
+            return
         elif kind == "log":
             value = f"np.log({a}.where({a} > 0))"
+        elif kind == "lag":
+            value = f"{a}.shift({lit(p['periods'])})"
+        elif kind == "rolling_mean":
+            value = f"{a}.shift(1).rolling({lit(p['window'])}, min_periods=1).mean()"
         elif kind == "polynomial":
             value = f"{a} ** {lit(p['degree'])}"
         else:
@@ -320,43 +398,95 @@ class Writer:
     def estimator(self, algorithm: str, p: dict) -> str:
         clf = self.task == "classification"
         pick = lambda a, b: a if clf else b  # noqa: E731
-        pairs: dict[str, str] = {
-            "linear_regression": f"LinearRegression(fit_intercept={lit(p.get('fit_intercept'))})",
-            "ridge": f"Ridge(alpha={lit(p.get('alpha'))})",
-            "lasso": f"Lasso(alpha={lit(p.get('alpha'))}, max_iter={lit(p.get('max_iter'))})",
-        }
-        if algorithm in pairs:
-            return pairs[algorithm]
+
+        def call(name: str, tail: str = "", **kv: Any) -> str:
+            body = ", ".join(f"{k}={lit(v)}" for k, v in kv.items())
+            return f"{name}({body}{', ' + tail if tail and body else tail})"
+
+        def criterion() -> str:
+            allowed = ("gini", "entropy", "log_loss") if clf else ("squared_error", "absolute_error", "friedman_mse", "poisson")
+            chosen = p.get("criterion") or allowed[0]
+            if chosen not in allowed:
+                raise ValueError(f"E_INVALID_PARAM: '{chosen}' cannot be used to predict {'a category' if clf else 'a number'}")
+            return chosen
+
+        weight = {"class_weight": p.get("class_weight")} if clf else {}
+        features = None if p.get("max_features") == "all" else p.get("max_features")
+        if algorithm in ("bagging", "voting", "stacking"):
+            from .steps_model import member_algorithm, member_params
+
+            def member(name: str) -> str:
+                inner = member_algorithm(name, self.task)
+                self.imports.add(MODEL_IMPORTS[inner])
+                return self.estimator(inner, member_params(inner, self.task))
+
+            if algorithm == "bagging":
+                return call(pick("BaggingClassifier", "BaggingRegressor"), f"estimator={member(p['base_model'])}, n_jobs=1, random_state=SEED",
+                            n_estimators=p["n_estimators"], max_samples=float(p["max_samples"]), max_features=float(p["max_features"]), bootstrap=p["bootstrap"])
+            if len(p["members"]) < 2 or len(set(p["members"])) != len(p["members"]):
+                raise ValueError("E_INVALID_PARAM: choose at least two different models to combine")
+            listed = "[" + ", ".join(f"({lit(n)}, {member(n)})" for n in p["members"]) + "]"
+            if algorithm == "voting":
+                return f"VotingClassifier(estimators={listed}, voting={lit(p['voting'])}, n_jobs=1)" if clf else f"VotingRegressor(estimators={listed}, n_jobs=1)"
+            self.imports.add("from sklearn.linear_model import LogisticRegression, Ridge")
+            final = "LogisticRegression(max_iter=1000)" if clf else "Ridge()"
+            return f"{pick('StackingClassifier', 'StackingRegressor')}(estimators={listed}, final_estimator={final}, cv={lit(p['cv'])}, passthrough={lit(p['passthrough'])}, n_jobs=1)"
+        if algorithm == "linear_regression":
+            return call("LinearRegression", fit_intercept=p["fit_intercept"], positive=p["positive"])
+        if algorithm == "ridge":
+            return call("Ridge", alpha=p["alpha"], fit_intercept=p["fit_intercept"], solver=p["solver"], tol=p["tol"])
+        if algorithm == "lasso":
+            return call("Lasso", "random_state=SEED", alpha=p["alpha"], max_iter=p["max_iter"], fit_intercept=p["fit_intercept"], tol=p["tol"], selection=p["selection"], positive=p["positive"])
+        if algorithm == "elastic_net":
+            return call("ElasticNet", "random_state=SEED", alpha=p["alpha"], l1_ratio=p["l1_ratio"], max_iter=p["max_iter"], fit_intercept=p["fit_intercept"], tol=p["tol"], selection=p["selection"], positive=p["positive"])
         if algorithm == "logistic_regression":
             penalty = p["penalty"]
-            args = [f"C={'np.inf' if penalty == 'none' else lit(p['C'])}", f"max_iter={lit(p['max_iter'])}", f"class_weight={lit(p['class_weight'])}"]
+            args = [f"C={'np.inf' if penalty == 'none' else lit(p['C'])}", f"max_iter={lit(p['max_iter'])}", f"class_weight={lit(p['class_weight'])}",
+                    f"fit_intercept={lit(p['fit_intercept'])}", f"tol={lit(p['tol'])}"]
             if penalty == "l1":
                 args += ["l1_ratio=1.0", 'solver="saga"']
             return f"LogisticRegression({', '.join(args)})"
         if algorithm == "decision_tree":
-            criterion = p["criterion"] or pick("gini", "squared_error")
-            return (f"{pick('DecisionTreeClassifier', 'DecisionTreeRegressor')}(max_depth={lit(p['max_depth'])}, min_samples_split={lit(p['min_samples_split'])}, "
-                    f"min_samples_leaf={lit(p['min_samples_leaf'])}, criterion={lit(criterion)}, random_state=SEED)")
-        if algorithm == "random_forest":
-            extra = f", class_weight={lit(p['class_weight'])}" if clf else ""
-            features = None if p["max_features"] == "all" else p["max_features"]
-            return (f"{pick('RandomForestClassifier', 'RandomForestRegressor')}(n_estimators={lit(p['n_estimators'])}, max_depth={lit(p['max_depth'])}, "
-                    f"min_samples_leaf={lit(p['min_samples_leaf'])}, max_features={lit(features)}, bootstrap={lit(p['bootstrap'])}, n_jobs=1, random_state=SEED{extra})")
+            return call(pick("DecisionTreeClassifier", "DecisionTreeRegressor"), "random_state=SEED", max_depth=p["max_depth"], min_samples_split=p["min_samples_split"],
+                        min_samples_leaf=p["min_samples_leaf"], criterion=criterion(), max_features=features, splitter=p["splitter"],
+                        max_leaf_nodes=p["max_leaf_nodes"], ccp_alpha=p["ccp_alpha"], **weight)
+        if algorithm in ("random_forest", "extra_trees"):
+            name = pick("RandomForestClassifier", "RandomForestRegressor") if algorithm == "random_forest" else pick("ExtraTreesClassifier", "ExtraTreesRegressor")
+            return call(name, "n_jobs=1, random_state=SEED", n_estimators=p["n_estimators"], max_depth=p["max_depth"], min_samples_leaf=p["min_samples_leaf"],
+                        max_features=features, bootstrap=p["bootstrap"], criterion=criterion(), min_samples_split=p["min_samples_split"],
+                        max_leaf_nodes=p["max_leaf_nodes"], ccp_alpha=p["ccp_alpha"], max_samples=float(p["max_samples"]) if p["bootstrap"] and p["max_samples"] is not None else None, **weight)
+        if algorithm == "lightgbm":
+            return call(pick("LGBMClassifier", "LGBMRegressor"), "n_jobs=1, random_state=SEED, verbose=-1", n_estimators=p["n_estimators"], learning_rate=p["learning_rate"],
+                        num_leaves=p["num_leaves"], max_depth=-1 if p["max_depth"] is None else p["max_depth"], min_child_samples=p["min_child_samples"],
+                        subsample=p["subsample"], subsample_freq=1 if p["subsample"] < 1 else 0, colsample_bytree=p["colsample_bytree"],
+                        reg_alpha=p["reg_alpha"], reg_lambda=p["reg_lambda"], min_split_gain=p["min_split_gain"], max_bin=p["max_bin"], **weight)
+        if algorithm == "adaboost":
+            extra: dict[str, Any] = {} if clf else {"loss": p["loss"]}
+            tail = "random_state=SEED"
+            if p["max_depth"] is not None:
+                tail = f"estimator={pick('DecisionTreeClassifier', 'DecisionTreeRegressor')}(max_depth={lit(p['max_depth'])}), " + tail
+                self.imports.add("from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor")
+            return call(pick("AdaBoostClassifier", "AdaBoostRegressor"), tail, n_estimators=p["n_estimators"], learning_rate=p["learning_rate"], **extra)
+        if algorithm == "hist_gradient_boosting":
+            return call(pick("HistGradientBoostingClassifier", "HistGradientBoostingRegressor"), "early_stopping=False, random_state=SEED", max_iter=p["max_iter"],
+                        learning_rate=p["learning_rate"], max_depth=p["max_depth"], min_samples_leaf=p["min_samples_leaf"], l2_regularization=p["l2_regularization"],
+                        max_leaf_nodes=p["max_leaf_nodes"], max_bins=p["max_bins"], **weight)
         if algorithm == "gradient_boosting":
-            return (f"{pick('XGBClassifier', 'XGBRegressor')}(n_estimators={lit(p['n_estimators'])}, learning_rate={lit(p['learning_rate'])}, max_depth={lit(p['max_depth'])}, "
-                    f"subsample={lit(p['subsample'])}, tree_method=\"hist\", n_jobs=1, random_state=SEED, early_stopping_rounds=stop)")
+            return call(pick("XGBClassifier", "XGBRegressor"), 'tree_method="hist", n_jobs=1, random_state=SEED, early_stopping_rounds=stop', n_estimators=p["n_estimators"],
+                        learning_rate=p["learning_rate"], max_depth=p["max_depth"], subsample=p["subsample"], min_child_weight=p["min_child_weight"],
+                        colsample_bytree=p["colsample_bytree"], gamma=p["gamma"], reg_alpha=p["reg_alpha"], reg_lambda=p["reg_lambda"])
         if algorithm == "knn":
-            return (f"{pick('KNeighborsClassifier', 'KNeighborsRegressor')}(n_neighbors={lit(p['n_neighbors'])}, weights={lit(p['weights'])}, "
-                    f"metric={lit(p['metric'])}, n_jobs=1)")
+            return call(pick("KNeighborsClassifier", "KNeighborsRegressor"), "n_jobs=1", n_neighbors=p["n_neighbors"], weights=p["weights"], metric=p["metric"],
+                        algorithm=p["neighbor_search"], leaf_size=p["leaf_size"])
         if algorithm == "svm":
-            extra = f", degree={lit(p['degree'])}" if p["kernel"] == "poly" else ""
-            return f"{pick('SVC', 'SVR')}(C={lit(p['C'])}, kernel={lit(p['kernel'])}, gamma={lit(p['gamma'])}{extra})"
+            extra = {"degree": p["degree"]} if p["kernel"] == "poly" else {}
+            extra.update({"class_weight": p["class_weight"]} if clf else {"epsilon": p["epsilon"]})
+            return call(pick("SVC", "SVR"), C=p["C"], kernel=p["kernel"], gamma=p["gamma"], shrinking=p["shrinking"], tol=p["tol"], **extra)
         if algorithm == "naive_bayes":
             return f"GaussianNB(var_smoothing={lit(p['var_smoothing'])})"
         if algorithm == "mlp":
-            return (f"{pick('MLPClassifier', 'MLPRegressor')}(hidden_layer_sizes={lit(tuple(p['hidden_layers']))}, activation={lit(p['activation'])}, "
-                    f"solver={lit(p['optimizer'])}, learning_rate_init={lit(p['learning_rate'])}, batch_size={lit(p['batch_size'])}, max_iter={lit(p['epochs'])}, "
-                    f"alpha={lit(p['l2'])}, early_stopping=False, random_state=SEED)")
+            return call(pick("MLPClassifier", "MLPRegressor"), "early_stopping=False, random_state=SEED", hidden_layer_sizes=tuple(p["hidden_layers"]), activation=p["activation"],
+                        solver=p["optimizer"], learning_rate_init=p["learning_rate"], batch_size=p["batch_size"], max_iter=p["epochs"], alpha=p["l2"], tol=p["tol"])
         raise ValueError(f"E_INVALID_PARAM: code export does not cover the algorithm '{algorithm}' yet")
 
     def model(self, node: dict, p: dict) -> None:
