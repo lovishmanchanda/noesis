@@ -44,7 +44,7 @@ Fourteen screens, in order. Each one unlocks when the one before it is done, and
 - Text to numbers: one yes-or-no column per value, how often each value appears, or binary digits.
 - Scaling: standard, min-max, robust or max-abs.
 - Dates split into year, month, day, weekday or hour.
-- Number ranges (binning), ratios, differences, products, logs and powers of columns exist in the engine; the screens offer dates and binning.
+- Number ranges (binning), ratios, differences, products, logs and powers of columns exist in the engine; the screens offer dates and binning, and a suggestion adds a logarithm for long-tailed columns.
 - Drop constant columns. The engine also supports selecting columns by correlation, an importance cut, or the best k, and reducing columns with PCA.
 
 **Models (11)**
@@ -69,7 +69,7 @@ Fourteen screens, in order. Each one unlocks when the one before it is done, and
 - **Guards:** before a run, an estimate of memory and time from measurements on tables of up to a million rows: a warning from a minute, a refusal from a quarter of an hour or when the browser would run out of memory ([guard-calibration.md](research/guard-calibration.md)).
 - **Runs:** every run is saved with its exact pipeline, settings, seed and file fingerprint; the last 50 plus any you mark "kept" are stored.
 
-**Suggestions (29 rules)** cover the file (few rows, duplicates, wrong separator), the target (uneven classes, one value only), columns (id-like, constant, mostly empty, skewed, many categories, near-copies of each other), the split, the model (neural network without scaling, a baseline first, a big file), results (overfitting, underfitting, loss that rises, learning rate), a class the model misses, and a test score far below validation.
+**Suggestions (32 rules)** cover the file (few rows, duplicates, wrong separator, a `?` or blank space standing for a missing value), the target (uneven classes, one value only), columns (id-like, constant, mostly empty, extreme values, long tails, many categories, near-copies of each other), the split, the model (neural network without scaling, a baseline first, a big file), results (overfitting, underfitting, loss that rises, learning rate), a class the model misses, and a test score far below validation.
 
 **Explain, test and export**
 - Explain: permutation importance, confusion matrix with per-class precision and recall (categories), predicted against actual with error sizes (numbers), the ten worst rows, a what-if form.

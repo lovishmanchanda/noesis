@@ -144,7 +144,8 @@ Thresholds shown are defaults in the config file.
 | D02 | rows × columns > 20M cells | Tip: explore on a sample (`load_csv.sampleRows`), train on full data later. This is a comfort threshold, not a limit: the spike loaded 50M cells (1M × 50) in the browser with a 1.3 GB heap. |
 | D03 | duplicate rows > 1% | Add `drop_duplicates`. |
 | D04 | file parsed to 1 column and header contains `;` `\t` or `\|` | Change `load_csv.delimiter`. |
-| D05 | column dtype inferred as string but ≥ 95% of values parse as numbers | Tip: treat as numeric, check the odd values. |
+| D05 | column dtype inferred as string but ≥ 95% of values parse as numbers | Tip: treat as numeric, check the odd values. Not built; D06 covers the common cause. |
+| D06 | a text column holds a stand-in for a missing value (`?`, `-`, a blank space, `unknown` and similar) that the loader does not already read as empty | Warn: set `load_csv.missingMarkers` to include it. Added after the audit on public datasets ([rule-audit.md](../research/rule-audit.md)). |
 
 ### Target and task
 
@@ -168,10 +169,10 @@ Thresholds shown are defaults in the config file.
 | C05 | 0% < null % ≤ 40%, numeric | Offer `impute`: `median` if \|skew\| > 0.5 else `mean`. |
 | C06 | 0% < null % ≤ 40%, category/string | Offer `impute` with `most_frequent`. |
 | C07 | datetime column present | Offer `derive_feature` `date_part` (year, month, weekday). Raw datetimes cannot enter most models. |
-| C08 | category with unique count ≤ 15 | Suggest `encode` `onehot`. |
-| C09 | category with unique count > 50 | Warn: one-hot would add many columns. Suggest `encode` `frequency`, or set `maxCategories`. |
-| C10 | numeric feature with IQR outliers > 1% | Info: consider `handle_outliers` with `clip`. |
-| C11 | numeric feature, all values > 0, skew > 2 | Tip: `derive_feature` `log`. |
+| C08 | category with unique count ≤ 30 | Suggest `encode` `onehot`. |
+| C09 | category with unique count > 30 | Warn: one-hot would add many columns. Suggest `encode` `frequency`, or set `maxCategories`. |
+| C10 | numeric feature with at least 1% of training rows beyond the IQR fence, and the furthest value 8 standard deviations from the median | Tip: `handle_outliers` with `clip`. The fence alone flagged columns where most rows share one value. |
+| C11 | numeric feature, all values > 0, skew > 2 | Tip: `derive_feature` `log`, as a new column (the original stays so earlier steps on it keep working). |
 | C12 | feature \|correlation\| with target > 0.98 | Warn: possible target leakage. Check the column is available at prediction time. |
 | C13 | two features with \|correlation\| > 0.95 | Tip: redundant. `select_features` `correlation`, or drop one. |
 
