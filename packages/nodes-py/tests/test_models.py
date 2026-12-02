@@ -169,3 +169,25 @@ def test_clustering_has_no_test_step(customers):
     steps = [("split", {"strategy": "none", "ratios": [1, 0, 0]}), ("scale", {}), ("model", {"algorithm": "kmeans", "n_clusters": 4}), ("test", {})]
     with pytest.raises(ValueError, match="no test set"):
         run_pipeline(make_pipeline(steps, task="clustering", columns=CLUSTER_COLUMNS), customers)
+
+
+def test_every_setting_in_the_registry_is_used_by_the_engine():
+    """A setting that is shown but ignored would be worse than none: this catches one that was added to the registry only."""
+    from pathlib import Path
+
+    from noesis_nodes.registry import load_registry
+
+    source = Path(__file__).resolve().parents[1].joinpath("src/noesis_nodes").glob("*.py")
+    text = "\n".join(f.read_text() for f in source if f.name != "codegen.py")
+    unused = [
+        f"{algorithm}.{name}"
+        for algorithm, spec in load_registry()["algorithms"].items()
+        for name in spec["params"]
+        if f'["{name}"]' not in text and f'get("{name}")' not in text and f"'{name}'" not in text
+    ]
+    assert unused == []
+
+
+def test_a_split_measure_that_does_not_fit_the_task_explains_itself(housing):
+    with pytest.raises(ValueError, match="cannot be used to predict a number"):
+        prepared(housing, {"algorithm": "random_forest", "n_estimators": 5, "criterion": "gini"}, extra=[("validate", {"method": "holdout"})])

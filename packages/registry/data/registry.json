@@ -910,6 +910,13 @@
           "level": "advanced",
           "label": "Fit an intercept",
           "help": "Lets the line start away from zero."
+        },
+        "positive": {
+          "type": "bool",
+          "default": false,
+          "level": "advanced",
+          "label": "Weights above zero only",
+          "help": "Forces every weight to be zero or more."
         }
       },
       "official": "sklearn.linear_model.LinearRegression"
@@ -930,6 +937,30 @@
           "level": "basic",
           "label": "Strength",
           "help": "Higher values keep the model simpler."
+        },
+        "fit_intercept": {
+          "type": "bool",
+          "default": true,
+          "level": "advanced",
+          "label": "Fit an intercept",
+          "help": "Learn a constant offset as well as the weights."
+        },
+        "solver": {
+          "type": "enum",
+          "default": "auto",
+          "options": ["auto", "svd", "cholesky", "lsqr", "sag", "saga"],
+          "level": "advanced",
+          "label": "Solver",
+          "help": "How the weights are found. Auto picks a sensible one."
+        },
+        "tol": {
+          "type": "float",
+          "default": 0.0001,
+          "min": 1e-9,
+          "max": 1,
+          "level": "advanced",
+          "label": "Stopping precision",
+          "help": "Iterative solvers stop when they improve by less than this."
         }
       },
       "official": "sklearn.linear_model.Ridge"
@@ -959,6 +990,37 @@
           "level": "advanced",
           "label": "Most steps",
           "help": "The most iterations the solver may use."
+        },
+        "fit_intercept": {
+          "type": "bool",
+          "default": true,
+          "level": "advanced",
+          "label": "Fit an intercept",
+          "help": "Learn a constant offset as well as the weights."
+        },
+        "tol": {
+          "type": "float",
+          "default": 0.0001,
+          "min": 1e-9,
+          "max": 1,
+          "level": "advanced",
+          "label": "Stopping precision",
+          "help": "The solver stops when it improves by less than this."
+        },
+        "selection": {
+          "type": "enum",
+          "default": "cyclic",
+          "options": ["cyclic", "random"],
+          "level": "advanced",
+          "label": "Order of updates",
+          "help": "Cyclic goes through the columns in turn; random is often faster on many columns."
+        },
+        "positive": {
+          "type": "bool",
+          "default": false,
+          "level": "advanced",
+          "label": "Weights above zero only",
+          "help": "Forces every weight to be zero or more."
         }
       },
       "official": "sklearn.linear_model.Lasso"
@@ -1004,6 +1066,22 @@
           "level": "advanced",
           "label": "Class weights",
           "help": "Balanced gives rare classes more weight."
+        },
+        "fit_intercept": {
+          "type": "bool",
+          "default": true,
+          "level": "advanced",
+          "label": "Fit an intercept",
+          "help": "Learn a constant offset as well as the weights."
+        },
+        "tol": {
+          "type": "float",
+          "default": 0.0001,
+          "min": 1e-9,
+          "max": 1,
+          "level": "advanced",
+          "label": "Stopping precision",
+          "help": "The solver stops when it improves by less than this."
         }
       },
       "official": "sklearn.linear_model.LogisticRegression"
@@ -1044,11 +1122,61 @@
         },
         "criterion": {
           "type": "enum",
-          "options": ["gini", "entropy", "squared_error"],
+          "options": [
+            "gini",
+            "entropy",
+            "log_loss",
+            "squared_error",
+            "absolute_error",
+            "friedman_mse",
+            "poisson"
+          ],
           "default": null,
           "level": "advanced",
           "label": "Split quality measure",
-          "help": "Leave empty to use the usual one for the task."
+          "help": "How a split is judged. Leave empty for gini (categories) or squared error (numbers)."
+        },
+        "max_features": {
+          "type": "enum",
+          "default": "all",
+          "options": ["sqrt", "log2", "all"],
+          "level": "advanced",
+          "label": "Columns tried per split",
+          "help": "How many columns each split may look at."
+        },
+        "splitter": {
+          "type": "enum",
+          "default": "best",
+          "options": ["best", "random"],
+          "level": "advanced",
+          "label": "Split choice",
+          "help": "Best picks the strongest split; random picks the best of random candidates."
+        },
+        "max_leaf_nodes": {
+          "type": "int",
+          "default": null,
+          "min": 2,
+          "max": 100000,
+          "level": "advanced",
+          "label": "Most end groups",
+          "help": "Stops the tree growing past this many end groups. Empty means no limit."
+        },
+        "ccp_alpha": {
+          "type": "float",
+          "default": 0,
+          "min": 0,
+          "max": 10,
+          "level": "advanced",
+          "label": "Pruning strength",
+          "help": "Higher values cut back branches that add little."
+        },
+        "class_weight": {
+          "type": "enum",
+          "options": ["balanced"],
+          "default": null,
+          "level": "advanced",
+          "label": "Class weights",
+          "help": "Balanced gives rare classes more weight. Classification only."
         }
       },
       "official": "sklearn.tree.DecisionTreeClassifier / DecisionTreeRegressor"
@@ -1112,6 +1240,58 @@
           "level": "advanced",
           "label": "Class weights",
           "help": "Balanced gives rare classes more weight. Classification only."
+        },
+        "criterion": {
+          "type": "enum",
+          "default": null,
+          "options": [
+            "gini",
+            "entropy",
+            "log_loss",
+            "squared_error",
+            "absolute_error",
+            "friedman_mse",
+            "poisson"
+          ],
+          "level": "advanced",
+          "label": "Split quality measure",
+          "help": "How a split is judged. Leave empty for gini (categories) or squared error (numbers)."
+        },
+        "min_samples_split": {
+          "type": "int",
+          "default": 2,
+          "min": 2,
+          "max": 200,
+          "level": "advanced",
+          "label": "Rows needed to split",
+          "help": "A group smaller than this is not split further."
+        },
+        "max_leaf_nodes": {
+          "type": "int",
+          "default": null,
+          "min": 2,
+          "max": 100000,
+          "level": "advanced",
+          "label": "Most end groups per tree",
+          "help": "Stops each tree growing past this many end groups. Empty means no limit."
+        },
+        "ccp_alpha": {
+          "type": "float",
+          "default": 0,
+          "min": 0,
+          "max": 10,
+          "level": "advanced",
+          "label": "Pruning strength",
+          "help": "Higher values cut back branches that add little."
+        },
+        "max_samples": {
+          "type": "float",
+          "default": null,
+          "min": 0.05,
+          "max": 1,
+          "level": "advanced",
+          "label": "Share of rows per tree",
+          "help": "With resampling on, each tree trains on this share of the rows. Empty means all rows."
         }
       },
       "official": "sklearn.ensemble.RandomForestClassifier / RandomForestRegressor"
@@ -1174,6 +1354,51 @@
           "level": "advanced",
           "label": "Stop when not improving for",
           "help": "Stops after this many rounds without improvement on the validation rows."
+        },
+        "min_child_weight": {
+          "type": "float",
+          "default": 1,
+          "min": 0,
+          "max": 100,
+          "level": "advanced",
+          "label": "Smallest group weight",
+          "help": "Higher values stop the trees making splits for very few rows."
+        },
+        "colsample_bytree": {
+          "type": "float",
+          "default": 1,
+          "min": 0.1,
+          "max": 1,
+          "level": "advanced",
+          "label": "Share of columns per tree",
+          "help": "Below 1, each tree sees a random part of the columns."
+        },
+        "gamma": {
+          "type": "float",
+          "default": 0,
+          "min": 0,
+          "max": 100,
+          "level": "advanced",
+          "label": "Smallest gain to split",
+          "help": "A split is made only if it improves the loss by at least this."
+        },
+        "reg_alpha": {
+          "type": "float",
+          "default": 0,
+          "min": 0,
+          "max": 100,
+          "level": "advanced",
+          "label": "L1 penalty",
+          "help": "Higher values push leaf weights to zero."
+        },
+        "reg_lambda": {
+          "type": "float",
+          "default": 1,
+          "min": 0,
+          "max": 100,
+          "level": "advanced",
+          "label": "L2 penalty",
+          "help": "Higher values keep the leaf weights small."
         }
       },
       "official": "xgboost.XGBClassifier / XGBRegressor"
@@ -1209,6 +1434,23 @@
           "level": "advanced",
           "label": "Distance",
           "help": "How closeness between rows is measured."
+        },
+        "leaf_size": {
+          "type": "int",
+          "default": 30,
+          "min": 5,
+          "max": 200,
+          "level": "advanced",
+          "label": "Leaf size",
+          "help": "Affects the speed of the tree-based search, not the answer."
+        },
+        "neighbor_search": {
+          "type": "enum",
+          "default": "auto",
+          "options": ["auto", "ball_tree", "kd_tree", "brute"],
+          "level": "advanced",
+          "label": "Search method",
+          "help": "How neighbours are found (the library's `algorithm` setting; renamed here because every model already has a setting called algorithm). Auto picks by the size of the data."
         }
       },
       "official": "sklearn.neighbors.KNeighborsClassifier / KNeighborsRegressor"
@@ -1257,6 +1499,39 @@
           "level": "advanced",
           "label": "Degree",
           "help": "The power used by the polynomial shape."
+        },
+        "shrinking": {
+          "type": "bool",
+          "default": true,
+          "level": "advanced",
+          "label": "Shrinking heuristic",
+          "help": "Speeds up training without changing the answer much."
+        },
+        "tol": {
+          "type": "float",
+          "default": 0.001,
+          "min": 1e-9,
+          "max": 1,
+          "level": "advanced",
+          "label": "Stopping precision",
+          "help": "Training stops when it improves by less than this."
+        },
+        "epsilon": {
+          "type": "float",
+          "default": 0.1,
+          "min": 0,
+          "max": 100,
+          "level": "advanced",
+          "label": "Error tolerance (numbers only)",
+          "help": "Errors smaller than this cost nothing. Only used when predicting a number."
+        },
+        "class_weight": {
+          "type": "enum",
+          "options": ["balanced"],
+          "default": null,
+          "level": "advanced",
+          "label": "Class weights",
+          "help": "Balanced gives rare classes more weight. Classification only."
         }
       },
       "official": "sklearn.svm.SVC / SVR"
@@ -1368,6 +1643,15 @@
           "level": "advanced",
           "label": "Patience",
           "help": "How many passes to wait for an improvement before stopping."
+        },
+        "tol": {
+          "type": "float",
+          "default": 0.0001,
+          "min": 1e-9,
+          "max": 1,
+          "level": "advanced",
+          "label": "Stopping precision",
+          "help": "Training stops early when the loss improves by less than this."
         }
       },
       "official": "sklearn.neural_network.MLPClassifier / MLPRegressor"
@@ -1502,6 +1786,37 @@
           "level": "advanced",
           "label": "Most steps",
           "help": "The most iterations the solver may use."
+        },
+        "fit_intercept": {
+          "type": "bool",
+          "default": true,
+          "level": "advanced",
+          "label": "Fit an intercept",
+          "help": "Learn a constant offset as well as the weights."
+        },
+        "tol": {
+          "type": "float",
+          "default": 0.0001,
+          "min": 1e-9,
+          "max": 1,
+          "level": "advanced",
+          "label": "Stopping precision",
+          "help": "The solver stops when it improves by less than this."
+        },
+        "selection": {
+          "type": "enum",
+          "default": "cyclic",
+          "options": ["cyclic", "random"],
+          "level": "advanced",
+          "label": "Order of updates",
+          "help": "Cyclic goes through the columns in turn; random is often faster on many columns."
+        },
+        "positive": {
+          "type": "bool",
+          "default": false,
+          "level": "advanced",
+          "label": "Weights above zero only",
+          "help": "Forces every weight to be zero or more."
         }
       },
       "official": "sklearn.linear_model.ElasticNet"
@@ -1565,6 +1880,58 @@
           "level": "advanced",
           "label": "Class weights",
           "help": "Balanced gives rare classes more weight. Classification only."
+        },
+        "criterion": {
+          "type": "enum",
+          "default": null,
+          "options": [
+            "gini",
+            "entropy",
+            "log_loss",
+            "squared_error",
+            "absolute_error",
+            "friedman_mse",
+            "poisson"
+          ],
+          "level": "advanced",
+          "label": "Split quality measure",
+          "help": "How a split is judged. Leave empty for gini (categories) or squared error (numbers)."
+        },
+        "min_samples_split": {
+          "type": "int",
+          "default": 2,
+          "min": 2,
+          "max": 200,
+          "level": "advanced",
+          "label": "Rows needed to split",
+          "help": "A group smaller than this is not split further."
+        },
+        "max_leaf_nodes": {
+          "type": "int",
+          "default": null,
+          "min": 2,
+          "max": 100000,
+          "level": "advanced",
+          "label": "Most end groups per tree",
+          "help": "Stops each tree growing past this many end groups. Empty means no limit."
+        },
+        "ccp_alpha": {
+          "type": "float",
+          "default": 0,
+          "min": 0,
+          "max": 10,
+          "level": "advanced",
+          "label": "Pruning strength",
+          "help": "Higher values cut back branches that add little."
+        },
+        "max_samples": {
+          "type": "float",
+          "default": null,
+          "min": 0.05,
+          "max": 1,
+          "level": "advanced",
+          "label": "Share of rows per tree",
+          "help": "With resampling on, each tree trains on this share of the rows. Empty means all rows."
         }
       },
       "official": "sklearn.ensemble.ExtraTreesClassifier / ExtraTreesRegressor"
@@ -1597,6 +1964,23 @@
           "level": "basic",
           "label": "Learning rate",
           "help": "How much each round counts. Lower is steadier but needs more rounds."
+        },
+        "max_depth": {
+          "type": "int",
+          "default": null,
+          "min": 1,
+          "max": 20,
+          "level": "advanced",
+          "label": "Depth of each small tree",
+          "help": "Empty uses the library's choice (1 for categories, 3 for numbers)."
+        },
+        "loss": {
+          "type": "enum",
+          "default": "linear",
+          "options": ["linear", "square", "exponential"],
+          "level": "advanced",
+          "label": "Error shape (numbers only)",
+          "help": "How each row's error is weighed when predicting a number."
         }
       },
       "official": "sklearn.ensemble.AdaBoostClassifier / AdaBoostRegressor"
@@ -1667,6 +2051,24 @@
           "level": "advanced",
           "label": "Class weights",
           "help": "Balanced gives rare classes more weight. Classification only."
+        },
+        "max_leaf_nodes": {
+          "type": "int",
+          "default": 31,
+          "min": 2,
+          "max": 512,
+          "level": "advanced",
+          "label": "Leaves per tree",
+          "help": "More leaves fit finer detail and overfit sooner."
+        },
+        "max_bins": {
+          "type": "int",
+          "default": 255,
+          "min": 2,
+          "max": 255,
+          "level": "advanced",
+          "label": "Value bins per column",
+          "help": "Columns are cut into this many bins before the trees look at them."
         }
       },
       "official": "sklearn.ensemble.HistGradientBoostingClassifier / HistGradientBoostingRegressor"
@@ -1773,6 +2175,24 @@
           "level": "advanced",
           "label": "Class weights",
           "help": "Balanced gives rare classes more weight. Classification only."
+        },
+        "min_split_gain": {
+          "type": "float",
+          "default": 0,
+          "min": 0,
+          "max": 100,
+          "level": "advanced",
+          "label": "Smallest gain to split",
+          "help": "A split is made only if it improves the loss by at least this."
+        },
+        "max_bin": {
+          "type": "int",
+          "default": 255,
+          "min": 2,
+          "max": 1024,
+          "level": "advanced",
+          "label": "Value bins per column",
+          "help": "Columns are cut into this many bins before the trees look at them."
         }
       },
       "official": "lightgbm.LGBMClassifier / LGBMRegressor"

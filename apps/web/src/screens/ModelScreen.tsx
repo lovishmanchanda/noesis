@@ -129,6 +129,7 @@ export function ModelScreen() {
                   <div key={name} className="param-row">
                     <label htmlFor={`m-${name}`}>
                       <strong>{spec.label}</strong>
+                      {mode === 'expert' && <code className="small"> {name}</code>}
                       <span className="muted small block">{spec.help}</span>
                     </label>
                     <ParamEditor

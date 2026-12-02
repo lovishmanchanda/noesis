@@ -357,63 +357,76 @@ class Writer:
     def estimator(self, algorithm: str, p: dict) -> str:
         clf = self.task == "classification"
         pick = lambda a, b: a if clf else b  # noqa: E731
-        pairs: dict[str, str] = {
-            "linear_regression": f"LinearRegression(fit_intercept={lit(p.get('fit_intercept'))})",
-            "ridge": f"Ridge(alpha={lit(p.get('alpha'))})",
-            "lasso": f"Lasso(alpha={lit(p.get('alpha'))}, max_iter={lit(p.get('max_iter'))})",
-            "elastic_net": f"ElasticNet(alpha={lit(p.get('alpha'))}, l1_ratio={lit(p.get('l1_ratio'))}, max_iter={lit(p.get('max_iter'))})",
-        }
-        if algorithm in pairs:
-            return pairs[algorithm]
+
+        def call(name: str, tail: str = "", **kv: Any) -> str:
+            body = ", ".join(f"{k}={lit(v)}" for k, v in kv.items())
+            return f"{name}({body}{', ' + tail if tail and body else tail})"
+
+        def criterion() -> str:
+            allowed = ("gini", "entropy", "log_loss") if clf else ("squared_error", "absolute_error", "friedman_mse", "poisson")
+            chosen = p.get("criterion") or allowed[0]
+            if chosen not in allowed:
+                raise ValueError(f"E_INVALID_PARAM: '{chosen}' cannot be used to predict {'a category' if clf else 'a number'}")
+            return chosen
+
+        weight = {"class_weight": p.get("class_weight")} if clf else {}
+        features = None if p.get("max_features") == "all" else p.get("max_features")
+        if algorithm == "linear_regression":
+            return call("LinearRegression", fit_intercept=p["fit_intercept"], positive=p["positive"])
+        if algorithm == "ridge":
+            return call("Ridge", alpha=p["alpha"], fit_intercept=p["fit_intercept"], solver=p["solver"], tol=p["tol"])
+        if algorithm == "lasso":
+            return call("Lasso", "random_state=SEED", alpha=p["alpha"], max_iter=p["max_iter"], fit_intercept=p["fit_intercept"], tol=p["tol"], selection=p["selection"], positive=p["positive"])
+        if algorithm == "elastic_net":
+            return call("ElasticNet", "random_state=SEED", alpha=p["alpha"], l1_ratio=p["l1_ratio"], max_iter=p["max_iter"], fit_intercept=p["fit_intercept"], tol=p["tol"], selection=p["selection"], positive=p["positive"])
         if algorithm == "logistic_regression":
             penalty = p["penalty"]
-            args = [f"C={'np.inf' if penalty == 'none' else lit(p['C'])}", f"max_iter={lit(p['max_iter'])}", f"class_weight={lit(p['class_weight'])}"]
+            args = [f"C={'np.inf' if penalty == 'none' else lit(p['C'])}", f"max_iter={lit(p['max_iter'])}", f"class_weight={lit(p['class_weight'])}",
+                    f"fit_intercept={lit(p['fit_intercept'])}", f"tol={lit(p['tol'])}"]
             if penalty == "l1":
                 args += ["l1_ratio=1.0", 'solver="saga"']
             return f"LogisticRegression({', '.join(args)})"
         if algorithm == "decision_tree":
-            criterion = p["criterion"] or pick("gini", "squared_error")
-            return (f"{pick('DecisionTreeClassifier', 'DecisionTreeRegressor')}(max_depth={lit(p['max_depth'])}, min_samples_split={lit(p['min_samples_split'])}, "
-                    f"min_samples_leaf={lit(p['min_samples_leaf'])}, criterion={lit(criterion)}, random_state=SEED)")
-        if algorithm == "random_forest":
-            extra = f", class_weight={lit(p['class_weight'])}" if clf else ""
-            features = None if p["max_features"] == "all" else p["max_features"]
-            return (f"{pick('RandomForestClassifier', 'RandomForestRegressor')}(n_estimators={lit(p['n_estimators'])}, max_depth={lit(p['max_depth'])}, "
-                    f"min_samples_leaf={lit(p['min_samples_leaf'])}, max_features={lit(features)}, bootstrap={lit(p['bootstrap'])}, n_jobs=1, random_state=SEED{extra})")
-        if algorithm == "extra_trees":
-            extra = f", class_weight={lit(p['class_weight'])}" if clf else ""
-            features = None if p["max_features"] == "all" else p["max_features"]
-            return (f"{pick('ExtraTreesClassifier', 'ExtraTreesRegressor')}(n_estimators={lit(p['n_estimators'])}, max_depth={lit(p['max_depth'])}, "
-                    f"min_samples_leaf={lit(p['min_samples_leaf'])}, max_features={lit(features)}, bootstrap={lit(p['bootstrap'])}, n_jobs=1, random_state=SEED{extra})")
+            return call(pick("DecisionTreeClassifier", "DecisionTreeRegressor"), "random_state=SEED", max_depth=p["max_depth"], min_samples_split=p["min_samples_split"],
+                        min_samples_leaf=p["min_samples_leaf"], criterion=criterion(), max_features=features, splitter=p["splitter"],
+                        max_leaf_nodes=p["max_leaf_nodes"], ccp_alpha=p["ccp_alpha"], **weight)
+        if algorithm in ("random_forest", "extra_trees"):
+            name = pick("RandomForestClassifier", "RandomForestRegressor") if algorithm == "random_forest" else pick("ExtraTreesClassifier", "ExtraTreesRegressor")
+            return call(name, "n_jobs=1, random_state=SEED", n_estimators=p["n_estimators"], max_depth=p["max_depth"], min_samples_leaf=p["min_samples_leaf"],
+                        max_features=features, bootstrap=p["bootstrap"], criterion=criterion(), min_samples_split=p["min_samples_split"],
+                        max_leaf_nodes=p["max_leaf_nodes"], ccp_alpha=p["ccp_alpha"], max_samples=p["max_samples"] if p["bootstrap"] else None, **weight)
         if algorithm == "lightgbm":
-            extra = f", class_weight={lit(p['class_weight'])}" if clf else ""
-            depth = -1 if p["max_depth"] is None else p["max_depth"]
-            return (f"{pick('LGBMClassifier', 'LGBMRegressor')}(n_estimators={lit(p['n_estimators'])}, learning_rate={lit(p['learning_rate'])}, num_leaves={lit(p['num_leaves'])}, "
-                    f"max_depth={lit(depth)}, min_child_samples={lit(p['min_child_samples'])}, subsample={lit(p['subsample'])}, subsample_freq={1 if p['subsample'] < 1 else 0}, "
-                    f"colsample_bytree={lit(p['colsample_bytree'])}, reg_alpha={lit(p['reg_alpha'])}, reg_lambda={lit(p['reg_lambda'])}, n_jobs=1, random_state=SEED, verbose=-1{extra})")
+            return call(pick("LGBMClassifier", "LGBMRegressor"), "n_jobs=1, random_state=SEED, verbose=-1", n_estimators=p["n_estimators"], learning_rate=p["learning_rate"],
+                        num_leaves=p["num_leaves"], max_depth=-1 if p["max_depth"] is None else p["max_depth"], min_child_samples=p["min_child_samples"],
+                        subsample=p["subsample"], subsample_freq=1 if p["subsample"] < 1 else 0, colsample_bytree=p["colsample_bytree"],
+                        reg_alpha=p["reg_alpha"], reg_lambda=p["reg_lambda"], min_split_gain=p["min_split_gain"], max_bin=p["max_bin"], **weight)
         if algorithm == "adaboost":
-            return (f"{pick('AdaBoostClassifier', 'AdaBoostRegressor')}(n_estimators={lit(p['n_estimators'])}, "
-                    f"learning_rate={lit(p['learning_rate'])}, random_state=SEED)")
+            extra: dict[str, Any] = {} if clf else {"loss": p["loss"]}
+            tail = "random_state=SEED"
+            if p["max_depth"] is not None:
+                tail = f"estimator={pick('DecisionTreeClassifier', 'DecisionTreeRegressor')}(max_depth={lit(p['max_depth'])}), " + tail
+                self.imports.add("from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor")
+            return call(pick("AdaBoostClassifier", "AdaBoostRegressor"), tail, n_estimators=p["n_estimators"], learning_rate=p["learning_rate"], **extra)
         if algorithm == "hist_gradient_boosting":
-            extra = f", class_weight={lit(p['class_weight'])}" if clf else ""
-            return (f"{pick('HistGradientBoostingClassifier', 'HistGradientBoostingRegressor')}(max_iter={lit(p['max_iter'])}, learning_rate={lit(p['learning_rate'])}, "
-                    f"max_depth={lit(p['max_depth'])}, min_samples_leaf={lit(p['min_samples_leaf'])}, l2_regularization={lit(p['l2_regularization'])}, "
-                    f"early_stopping=False, random_state=SEED{extra})")
+            return call(pick("HistGradientBoostingClassifier", "HistGradientBoostingRegressor"), "early_stopping=False, random_state=SEED", max_iter=p["max_iter"],
+                        learning_rate=p["learning_rate"], max_depth=p["max_depth"], min_samples_leaf=p["min_samples_leaf"], l2_regularization=p["l2_regularization"],
+                        max_leaf_nodes=p["max_leaf_nodes"], max_bins=p["max_bins"], **weight)
         if algorithm == "gradient_boosting":
-            return (f"{pick('XGBClassifier', 'XGBRegressor')}(n_estimators={lit(p['n_estimators'])}, learning_rate={lit(p['learning_rate'])}, max_depth={lit(p['max_depth'])}, "
-                    f"subsample={lit(p['subsample'])}, tree_method=\"hist\", n_jobs=1, random_state=SEED, early_stopping_rounds=stop)")
+            return call(pick("XGBClassifier", "XGBRegressor"), 'tree_method="hist", n_jobs=1, random_state=SEED, early_stopping_rounds=stop', n_estimators=p["n_estimators"],
+                        learning_rate=p["learning_rate"], max_depth=p["max_depth"], subsample=p["subsample"], min_child_weight=p["min_child_weight"],
+                        colsample_bytree=p["colsample_bytree"], gamma=p["gamma"], reg_alpha=p["reg_alpha"], reg_lambda=p["reg_lambda"])
         if algorithm == "knn":
-            return (f"{pick('KNeighborsClassifier', 'KNeighborsRegressor')}(n_neighbors={lit(p['n_neighbors'])}, weights={lit(p['weights'])}, "
-                    f"metric={lit(p['metric'])}, n_jobs=1)")
+            return call(pick("KNeighborsClassifier", "KNeighborsRegressor"), "n_jobs=1", n_neighbors=p["n_neighbors"], weights=p["weights"], metric=p["metric"],
+                        algorithm=p["neighbor_search"], leaf_size=p["leaf_size"])
         if algorithm == "svm":
-            extra = f", degree={lit(p['degree'])}" if p["kernel"] == "poly" else ""
-            return f"{pick('SVC', 'SVR')}(C={lit(p['C'])}, kernel={lit(p['kernel'])}, gamma={lit(p['gamma'])}{extra})"
+            extra = {"degree": p["degree"]} if p["kernel"] == "poly" else {}
+            extra.update({"class_weight": p["class_weight"]} if clf else {"epsilon": p["epsilon"]})
+            return call(pick("SVC", "SVR"), C=p["C"], kernel=p["kernel"], gamma=p["gamma"], shrinking=p["shrinking"], tol=p["tol"], **extra)
         if algorithm == "naive_bayes":
             return f"GaussianNB(var_smoothing={lit(p['var_smoothing'])})"
         if algorithm == "mlp":
-            return (f"{pick('MLPClassifier', 'MLPRegressor')}(hidden_layer_sizes={lit(tuple(p['hidden_layers']))}, activation={lit(p['activation'])}, "
-                    f"solver={lit(p['optimizer'])}, learning_rate_init={lit(p['learning_rate'])}, batch_size={lit(p['batch_size'])}, max_iter={lit(p['epochs'])}, "
-                    f"alpha={lit(p['l2'])}, early_stopping=False, random_state=SEED)")
+            return call(pick("MLPClassifier", "MLPRegressor"), "early_stopping=False, random_state=SEED", hidden_layer_sizes=tuple(p["hidden_layers"]), activation=p["activation"],
+                        solver=p["optimizer"], learning_rate_init=p["learning_rate"], batch_size=p["batch_size"], max_iter=p["epochs"], alpha=p["l2"], tol=p["tol"])
         raise ValueError(f"E_INVALID_PARAM: code export does not cover the algorithm '{algorithm}' yet")
 
     def model(self, node: dict, p: dict) -> None:
