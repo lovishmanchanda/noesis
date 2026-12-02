@@ -202,6 +202,15 @@ def run_train(pipeline_json: str, hashes_json: str, run_id: str, viz: str, send:
 
 
 # --- after training: explain, test, predict, export -----------------------------------------------
+def tune_search(pipeline_json: str, hashes_json: str, config_json: str) -> str:
+    """Tries many settings for the chosen model, scored by cross-validation on the training rows."""
+    from .tune import search
+
+    clear_cancel()
+    pipeline = json.loads(pipeline_json)
+    return _dump(search(pipeline, _require(), json.loads(config_json), cache=_cache, hashes=json.loads(hashes_json), cancelled=_is_cancelled))
+
+
 def has_run(run_id: str) -> bool:
     """Whether this run's model is still in memory. After a reload it is not, and the page trains it again."""
     return run_id in _runs

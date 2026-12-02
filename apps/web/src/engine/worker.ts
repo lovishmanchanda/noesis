@@ -211,6 +211,9 @@ async function runCall(request: Extract<WorkerRequest, { type: 'call' }>): Promi
       values['_a1'] = path;
       return JSON.parse(py(`_out = ${call}`, values)) as WorkerResult;
     }
+    case 'tune_search':
+      await ensurePackagesFor(request.args[0] ?? '');
+      return JSON.parse(py(`_out = ${call}`, values)) as WorkerResult;
     case 'cache_keys':
     default:
       return JSON.parse(py(`_out = ${call}`, values)) as WorkerResult;

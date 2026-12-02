@@ -1,5 +1,6 @@
 import { isActive, paramSpecs } from '@noesis/registry';
 import { ParamEditor } from '../components/ParamEditor';
+import { SettingsSearch } from '../components/SettingsSearch';
 import { Notice } from '../components/ui';
 import { MODELS, asParams, choose, modelInfo, modelsFor, type Preset } from '../pipeline/models';
 import { useProject, type ModelChoice } from '../state/project';
@@ -164,6 +165,27 @@ export function ModelScreen() {
           {guard.warning && <Notice kind="warn">{guard.warning}</Notice>}
           {guard.blocking && <Notice kind="error">{guard.blocking}</Notice>}
         </section>
+      )}
+      {model && (
+        <SettingsSearch
+          onUse={(settings) =>
+            set(
+              {
+                ...model,
+                params: {
+                  ...model.params,
+                  ...Object.fromEntries(
+                    Object.entries(settings).map(([k, v]) => [
+                      k,
+                      { value: v as never, source: 'user' as const },
+                    ]),
+                  ),
+                },
+              },
+              'Use the settings found by the search',
+            )
+          }
+        />
       )}
       <p className="muted small">
         {MODELS.length} models are available. Grouping rows (clustering) and time series arrive in a

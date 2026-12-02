@@ -11,6 +11,8 @@ import {
   type LoadSettings,
   type PredictCsvResult,
   type PredictRowResult,
+  type SearchConfig,
+  type SearchResult,
   type TrainOutcome,
   type TrainRequest,
   type TrainingEvent,
@@ -149,6 +151,19 @@ export class BrowserEngine implements Engine {
     extra: { file?: { name: string; bytes: ArrayBuffer }; blob?: Uint8Array } = {},
   ): Promise<T> {
     return (await this.send({ type: 'call', fn, args, ...extra })) as T;
+  }
+
+  tuneSearch(
+    pipeline: string,
+    hashes: Record<string, string>,
+    config: SearchConfig,
+  ): Promise<SearchResult> {
+    if (this.cancelFlag) Atomics.store(this.cancelFlag, 0, 0);
+    return this.call<SearchResult>('tune_search', [
+      pipeline,
+      JSON.stringify(hashes),
+      JSON.stringify(config),
+    ]);
   }
 
   hasRun(runId: string): Promise<boolean> {
