@@ -3,6 +3,7 @@ import markUrl from '../assets/noesis-mark.png';
 import { LoadingCard } from '../components/Loading';
 import { Notice } from '../components/ui';
 import { useEngine } from '../state/engine';
+import { currentSupport } from '../state/support';
 import type { SavedProject } from '../state/persist';
 
 export interface SampleInfo {
@@ -41,14 +42,15 @@ export function Startup({
   const input = useRef<HTMLInputElement>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
+  const support = currentSupport();
   useEffect(() => {
-    void start();
-  }, [start]);
+    if (!support.blocking) void start();
+  }, [start, support.blocking]);
 
   const ready = phase === 'ready';
   return (
     <div className="startup">
-      <div className="startup-inner">
+      <main className="startup-inner">
         <header className="startup-brand">
           <img src={markUrl} alt="" width={56} height={32} />
           <h1 className="wordmark big">NOESIS</h1>
@@ -57,7 +59,16 @@ export function Startup({
           Train and check machine learning models from a CSV file, step by step. Everything runs on
           this computer.
         </p>
-        <LoadingCard progress={progress} error={error} onRetry={() => void start()} />
+        {support.blocking ? (
+          <Notice kind="error">{support.blocking}</Notice>
+        ) : (
+          <LoadingCard progress={progress} error={error} onRetry={() => void start()} />
+        )}
+        {support.warnings.map((w) => (
+          <Notice key={w} kind="warn">
+            {w}
+          </Notice>
+        ))}
         {message && <Notice kind="error">{message}</Notice>}
         <section className="startup-actions">
           {saved && (
@@ -120,6 +131,10 @@ export function Startup({
             />
           </div>
           <h2 className="mt">Or try a sample dataset</h2>
+          <p className="muted small">
+            New here? Pick Home prices. It takes you from a file to a tested model in a few minutes,
+            and the Help button explains each idea as you meet it.
+          </p>
           <div className="sample-grid">
             {samples.map((s) => (
               <button
@@ -138,7 +153,7 @@ export function Startup({
             <p className="muted small">The buttons turn on when the engine is ready.</p>
           )}
         </section>
-      </div>
+      </main>
     </div>
   );
 }

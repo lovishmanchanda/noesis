@@ -103,7 +103,7 @@ export const MODELS: ModelInfo[] = [
     id: 'svm',
     name: 'Support vector machine',
     strength: 'Finds the boundary with the widest margin. The rbf kernel can curve it.',
-    suits: 'Up to about 20,000 rows, on scaled columns. It gets slow quickly on more.',
+    suits: 'Up to about 50,000 rows, on scaled columns. Time grows with the square of the rows.',
     watch: 'Nothing live: it trains in one step. The scores come at the end.',
     baseline: false,
     tasks: ['regression', 'classification'],

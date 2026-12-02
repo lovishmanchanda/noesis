@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import './styles/tokens.css';
 import './styles/app.css';
 import { applyTheme, useUi } from './state/ui';
@@ -12,6 +13,8 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary where="NOESIS">
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 );

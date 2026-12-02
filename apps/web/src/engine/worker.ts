@@ -49,21 +49,37 @@ async function ensurePackagesFor(pipelineJson: string): Promise<void> {
   if (!pyodide) return;
   const nodes = (JSON.parse(pipelineJson) as { nodes: { type: string }[] }).nodes;
   if (!learningLoaded && nodes.some((n) => LEARNING_STEPS.includes(n.type))) {
-    await pyodide.loadPackage('scikit-learn');
+    await loadWithNotice(
+      'scikit-learn',
+      'Loading the modelling library (scikit-learn, about 20 MB). This happens once, and the browser keeps it.',
+    );
     learningLoaded = true;
   }
   if (!arrowLoaded && rowCount >= ARROW_ROWS) {
-    await pyodide.loadPackage('pyarrow');
+    await loadWithNotice(
+      'pyarrow',
+      'Loading the table library for large files (pyarrow, about 10 MB). This happens once.',
+    );
     arrowLoaded = true;
   }
   // XGBoost is only fetched when a boosting model is trained.
   if (!boostingLoaded && pipelineJson.includes('"gradient_boosting"')) {
-    await pyodide.loadPackage('xgboost');
+    await loadWithNotice('xgboost', 'Loading XGBoost (about 1 MB). This happens once.');
     boostingLoaded = true;
   }
 }
 
 const post = (message: WorkerMessage): void => self.postMessage(message);
+
+/** Loads a package and tells the page why the pause is happening. */
+async function loadWithNotice(name: string, text: string): Promise<void> {
+  post({ type: 'notice', text });
+  try {
+    await pyodide?.loadPackage(name);
+  } finally {
+    post({ type: 'notice', text: null });
+  }
+}
 
 /** Runs Python source with named values and returns the text it leaves in `_out`. */
 function py(source: string, values: Record<string, unknown> = {}): string {

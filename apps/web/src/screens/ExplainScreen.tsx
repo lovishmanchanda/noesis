@@ -221,7 +221,12 @@ export function ExplainScreen() {
               classes={explanation.confusion.classes}
               matrix={explanation.confusion.matrix}
             />
-            <div className="table-wrap">
+            <div
+              className="table-wrap"
+              tabIndex={0}
+              role="region"
+              aria-label="Scores for each class"
+            >
               <table className="data-table">
                 <thead>
                   <tr>
@@ -281,7 +286,12 @@ export function ExplainScreen() {
         {explanation.worst.length === 0 ? (
           <p className="muted">No wrong calls at all on these rows.</p>
         ) : (
-          <div className="table-wrap">
+          <div
+            className="table-wrap"
+            tabIndex={0}
+            role="region"
+            aria-label="The rows it got most wrong"
+          >
             <table className="data-table">
               <thead>
                 <tr>

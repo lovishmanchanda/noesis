@@ -1,6 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { screenDef } from '../screens';
+import { useEngine } from '../state/engine';
+import { nearlyFull, useStorageUse } from '../state/meter';
+import { useTabs } from '../state/tabs';
 import { useUi } from '../state/ui';
+import { Help } from './Help';
 import { Stepper } from './Stepper';
 import { SuggestionsPanel } from './SuggestionsPanel';
 import { TopBar } from './TopBar';
@@ -35,22 +39,60 @@ export function Shell({
 }: ShellProps) {
   const { screen, back } = useUi();
   const [panelOpen, setPanelOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const def = screenDef(screen);
+  const notice = useEngine((s) => s.notice);
+  const otherTab = useTabs((s) => s.other);
+  const full = nearlyFull(useStorageUse((s) => s.use));
+  const heading = useRef<HTMLHeadingElement>(null);
+  const first = useRef(true);
+  // Moving to another screen puts keyboard and screen-reader focus on its title, not on the old button.
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    heading.current?.focus();
+  }, [screen]);
   return (
     <div className="shell">
+      <a className="skip-link" href="#main">
+        Skip to the page
+      </a>
       <TopBar
         projectName={projectName}
         saveStatus={saveStatus}
         engineLabel={engineLabel}
         onSaveFile={onSaveFile}
+        onHelp={() => setHelpOpen(true)}
       />
+      <Help open={helpOpen} onClose={() => setHelpOpen(false)} />
       <Stepper />
-      <main className="main" id="main">
+      <main className="main" id="main" tabIndex={-1}>
+        {(notice || otherTab || full) && (
+          <div className="status-strip" role="status">
+            {notice && <p>{notice}</p>}
+            {otherTab && (
+              <p>
+                NOESIS is also open in another tab. Both tabs save to the same place, so the one
+                that saves last wins. Use one tab at a time.
+              </p>
+            )}
+            {full && (
+              <p>
+                The browser’s storage for this site is nearly full. Delete runs you no longer need
+                on the Compare screen, or save a project file.
+              </p>
+            )}
+          </div>
+        )}
         <div className="banner" role="note">
           {nextStep}
         </div>
         <div className="main-head">
-          <h1>{def.title}</h1>
+          <h1 ref={heading} tabIndex={-1}>
+            {def.title}
+          </h1>
           <button
             type="button"
             className="panel-toggle"

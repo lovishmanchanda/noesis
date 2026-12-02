@@ -12,6 +12,18 @@ interface Series {
 }
 
 /** A line chart for one or more curves. Small on purpose: SVG is plenty for a few thousand points. */
+/** The last rows of every series, lined up by step, for people who cannot read the picture. */
+export function tableRows(
+  series: Series[],
+  limit = 30,
+): { x: number; values: (number | null)[] }[] {
+  const steps = [...new Set(series.flatMap((s) => s.points.map((p) => p.x)))].sort((a, b) => a - b);
+  return steps.slice(-limit).map((x) => ({
+    x,
+    values: series.map((s) => s.points.find((p) => p.x === x)?.y ?? null),
+  }));
+}
+
 export function LineChart({
   series,
   total,
@@ -82,6 +94,39 @@ export function LineChart({
           />
         ))}
       </svg>
+      <details className="chart-table">
+        <summary>Show the numbers</summary>
+        <div
+          className="table-wrap"
+          tabIndex={0}
+          role="region"
+          aria-label="The numbers behind the chart"
+        >
+          <table className="data-table">
+            <caption className="sr-only">{label}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Step</th>
+                {series.map((s) => (
+                  <th scope="col" key={s.name}>
+                    {s.name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {tableRows(series).map((row) => (
+                <tr key={row.x}>
+                  <th scope="row">{row.x}</th>
+                  {row.values.map((v, i) => (
+                    <td key={i}>{formatScore(v)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
       <figcaption>
         {series.map((s) => (
           <span key={s.name} className={`legend ${s.className}`}>

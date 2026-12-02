@@ -6,11 +6,13 @@ export function TopBar({
   saveStatus,
   engineLabel,
   onSaveFile,
+  onHelp,
 }: {
   projectName: string;
   saveStatus: string;
   engineLabel: string;
   onSaveFile: () => void;
+  onHelp: () => void;
 }) {
   const { mode, setMode, theme, setTheme } = useUi();
   const modes: Mode[] = ['guided', 'expert'];
@@ -45,6 +47,9 @@ export function TopBar({
             <option value="dark">Dark</option>
           </select>
         </label>
+        <button type="button" onClick={onHelp}>
+          Help
+        </button>
         <button
           type="button"
           onClick={onSaveFile}

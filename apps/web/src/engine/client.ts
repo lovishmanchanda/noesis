@@ -31,6 +31,8 @@ export class BrowserEngine implements Engine {
   private nextId = 1;
   private pending = new Map<number, Waiting>();
   private onProgress: (progress: EngineProgress) => void = () => undefined;
+  /** Called with what the engine is loading on first use, and with null when it is done. */
+  onNotice: (text: string | null) => void = () => undefined;
   private interrupt: Int32Array | null = null;
   private cancelFlag: Int32Array | null = null;
   private buffers: { interrupt: SharedArrayBuffer | null; cancel: SharedArrayBuffer | null } = {
@@ -49,6 +51,10 @@ export class BrowserEngine implements Engine {
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
       const message = event.data;
+      if (message.type === 'notice') {
+        this.onNotice(message.text);
+        return;
+      }
       if (message.type === 'progress') {
         this.onProgress({ stage: message.stage, step: message.step, steps: message.steps });
         return;

@@ -21,6 +21,7 @@ import { initialProject, useProject } from './state/project';
 import { clearRuns, loadRuns, useRuns } from './runs/store';
 import { startHashing, useRun } from './state/run';
 import { useSuggestions } from './state/suggestions';
+import { watchOtherTabs } from './state/tabs';
 import { useUi } from './state/ui';
 
 async function fetchSampleBytes(id: string): Promise<ArrayBuffer> {
@@ -69,6 +70,7 @@ export function App() {
   }, []);
   useEffect(() => setError(null), [screen]);
   useEffect(() => preloadScreens(), []);
+  useEffect(() => watchOtherTabs(), []);
   // The tab title says where you are, which also helps screen readers and the history list.
   useEffect(() => {
     document.title = started

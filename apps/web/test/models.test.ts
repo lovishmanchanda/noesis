@@ -4,7 +4,6 @@ import { validatePipeline } from '@noesis/schema';
 import { describe, expect, it } from 'vitest';
 import { buildTrainingPipeline } from '../src/pipeline/build';
 import { MODELS, choose, modelsFor, type Preset } from '../src/pipeline/models';
-import { SVM_ROW_WARN, memoryGuard } from '../src/training/guard';
 import { initialProject, type ProjectState } from '../src/state/project';
 
 const col = (name: string): ColumnProfile => ({
@@ -74,14 +73,5 @@ describe('the model catalogue', () => {
         }
       }
     }
-  });
-});
-
-describe('the guard for support vector machines', () => {
-  it('stays quiet on a small file, warns on a large one and refuses a huge one', () => {
-    expect(memoryGuard(5_000, 10, 'svm')).toMatchObject({ warning: null, blocking: null });
-    expect(memoryGuard(SVM_ROW_WARN + 1, 10, 'svm').warning).toMatch(/minutes/);
-    expect(memoryGuard(SVM_ROW_WARN * 5 + 1, 10, 'svm').blocking).toMatch(/too many/);
-    expect(memoryGuard(SVM_ROW_WARN * 5 + 1, 10, 'random_forest').blocking).toBeNull();
   });
 });

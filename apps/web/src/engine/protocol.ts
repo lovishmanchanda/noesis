@@ -61,6 +61,8 @@ export type WorkerResult =
 
 export type WorkerMessage =
   | { type: 'progress'; stage: string; step: number; steps: number }
+  /** What the engine is busy with outside a start-up step, for example a first-time download. Null clears it. */
+  | { type: 'notice'; text: string | null }
   | { type: 'events'; id: number; events: TrainingEvent[] }
   | { type: 'result'; id: number; result: WorkerResult }
   | { type: 'error'; id: number; name: string; message: string };

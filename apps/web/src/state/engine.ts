@@ -6,6 +6,8 @@ interface EngineState {
   phase: EnginePhase;
   progress: EngineProgress | null;
   error: string | null;
+  /** What the engine is loading for the first time, for a status line. */
+  notice: string | null;
   /** Starts the engine once. Safe to call again. */
   start: () => Promise<void>;
 }
@@ -23,11 +25,14 @@ export const useEngine = create<EngineState>((set) => ({
   phase: 'idle',
   progress: null,
   error: null,
+  notice: null,
   start: () => {
     if (starting) return starting;
-    instance = new BrowserEngine();
+    const engine = new BrowserEngine();
+    engine.onNotice = (notice) => set({ notice });
+    instance = engine;
     set({ phase: 'loading', progress: null, error: null });
-    starting = instance
+    starting = engine
       .init((progress) => set({ progress }))
       .then(() => set({ phase: 'ready' }))
       .catch((error: unknown) => {

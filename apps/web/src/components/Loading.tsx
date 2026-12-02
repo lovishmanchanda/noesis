@@ -30,6 +30,7 @@ export function LoadingCard({
       <div
         className="bar"
         role="progressbar"
+        aria-label="Engine start-up progress"
         aria-valuemin={0}
         aria-valuemax={STEPS.length}
         aria-valuenow={current}

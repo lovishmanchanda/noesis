@@ -139,7 +139,7 @@ export function CompareScreen() {
         {ranked.length === 0 ? (
           <Notice kind="warn">No run has a validation score yet.</Notice>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="Leaderboard of runs">
             <table className="data-table leaderboard">
               <thead>
                 <tr>
@@ -151,7 +151,9 @@ export function CompareScreen() {
                   <th>Time</th>
                   <th>Compare</th>
                   <th>Keep</th>
-                  <th />
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>

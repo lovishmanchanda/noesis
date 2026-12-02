@@ -189,3 +189,48 @@ describe('unknown and failed runs', () => {
     expect(v.nodes[0]?.status).toBe('failed');
   });
 });
+
+describe('rows through the steps', () => {
+  it('keeps the first rows after each step, by step', async () => {
+    const { applyEvent, emptyVisual } = await import('../src/training/events');
+    const state = emptyVisual();
+    applyEvent(state, {
+      v: 1,
+      runId: 'r',
+      seq: 1,
+      t: 0,
+      node: 'n2',
+      trial: null,
+      type: 'sample_rows',
+      source: 'live',
+      data: {
+        partition: 'train',
+        columns: ['a', 'b'],
+        rows: [
+          [1, null],
+          [2, 3],
+        ],
+        totalColumns: 9,
+        totalRows: 420,
+      },
+    });
+    expect(state.samples['n2']).toMatchObject({
+      columns: ['a', 'b'],
+      totalColumns: 9,
+      totalRows: 420,
+    });
+    // An event without columns is ignored, so a newer engine cannot break the page.
+    applyEvent(state, {
+      v: 1,
+      runId: 'r',
+      seq: 2,
+      t: 1,
+      node: 'n3',
+      trial: null,
+      type: 'sample_rows',
+      source: 'live',
+      data: {},
+    });
+    expect(state.samples['n3']).toBeUndefined();
+  });
+});

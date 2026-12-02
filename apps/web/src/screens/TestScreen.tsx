@@ -157,7 +157,12 @@ export function TestScreen() {
               run.metrics.test[run.primaryMetric],
             )}
           </p>
-          <div className="table-wrap">
+          <div
+            className="table-wrap"
+            tabIndex={0}
+            role="region"
+            aria-label="Scores on validation and test rows"
+          >
             <table className="data-table compare-scores">
               <thead>
                 <tr>

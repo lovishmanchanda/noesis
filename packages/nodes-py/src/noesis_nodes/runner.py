@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -67,6 +68,20 @@ def topological_order(nodes: list[dict]) -> list[str]:
     if len(order) != len(nodes):
         raise ValueError("The steps form a loop")
     return order
+
+
+SAMPLE_ROWS = 8
+SAMPLE_COLUMNS = 12
+
+
+def sample_event(node_id: str, data: Data) -> dict:
+    """A few real rows as they leave a step, so the page can show what the step did to the data."""
+    part = "train" if data.is_split else "all"
+    frame = data.parts[part]
+    shown = frame.iloc[:SAMPLE_ROWS, :SAMPLE_COLUMNS]
+    body = json.loads(shown.to_json(orient="split", date_format="iso", default_handler=str))
+    return {"node": node_id, "stage": "output", "partition": part, "columns": body["columns"], "rows": body["data"],
+            "totalColumns": int(frame.shape[1]), "totalRows": int(len(frame))}
 
 
 def _needed(nodes: dict[str, dict], want: set[str], hashes: dict[str, str], cache: NodeCache | None) -> set[str]:
@@ -146,6 +161,8 @@ def run_pipeline(
                         ctx.fitted[other] = learned[other_hash]
                 reused.append(node_id)
                 lineage[node_id] = None
+                if viz != "off":
+                    ctx.emit("sample_rows", sample_event(node_id, outputs[node_id]))
                 ctx.emit("node_finished", {"node": node_id, "durationMs": 0, "cacheHit": True})
                 continue
         params = resolve_params(node, ctx.task)
@@ -169,5 +186,7 @@ def run_pipeline(
         executed.append(node_id)
         lineage[node_id] = node_id if node["type"] == "model" else (lineage.get(node["inputs"][0]) if node.get("inputs") else None)
         timings[node_id] = round((time.perf_counter() - started) * 1000, 1)
+        if viz != "off" and node["type"] not in MODEL_STEPS:
+            ctx.emit("sample_rows", sample_event(node_id, outputs[node_id]))
         ctx.emit("node_finished", {"node": node_id, "durationMs": timings[node_id], "cacheHit": False})
     return RunResult(outputs, ctx, order, executed, reused, timings)

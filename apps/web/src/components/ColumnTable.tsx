@@ -26,7 +26,7 @@ export function ColumnTable({
   extra?: { head: string; cell: (c: ColumnProfile) => ReactNode };
 }) {
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" tabIndex={0} role="region" aria-label="Columns of the file">
       <table className="data-table">
         <thead>
           <tr>
