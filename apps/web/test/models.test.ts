@@ -58,6 +58,9 @@ describe('the model catalogue', () => {
       'adaboost',
       'hist_gradient_boosting',
       'lightgbm',
+      'bagging',
+      'voting',
+      'stacking',
     ])
       expect(offered.has(id), id).toBe(true);
     expect(modelsFor('number').map((m) => m.id)).not.toContain('naive_bayes');

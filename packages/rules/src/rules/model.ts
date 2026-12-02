@@ -9,10 +9,30 @@ import {
   suggest,
   upstream,
 } from '../helpers';
+import type { PipelineNode } from '@noesis/schema';
 import type { Rule } from '../types';
 
 const has = (list: readonly string[], value: string | undefined): boolean =>
   value !== undefined && list.includes(value);
+
+/**
+ * Whether a model step needs scaled columns. A combined model does when one of its members does:
+ * nearest neighbours always, and a linear member when predicting a category (logistic regression).
+ */
+function isScaleSensitive(model: PipelineNode, classification: boolean): boolean {
+  const algorithm = algorithmOf(model);
+  if (has(SCALE_SENSITIVE, algorithm)) return true;
+  const sensitive = (name: unknown): boolean =>
+    name === 'knn' || (name === 'linear' && classification);
+  if (algorithm === 'bagging') return sensitive(paramValue(model, 'base_model') ?? 'decision_tree');
+  if (algorithm === 'voting' || algorithm === 'stacking') {
+    const members = paramValue(model, 'members');
+    return Array.isArray(members)
+      ? members.some(sensitive)
+      : ['linear', 'knn'].some((m) => sensitive(m));
+  }
+  return false;
+}
 
 export const M01: Rule = {
   id: 'M01_needs_scaling',
@@ -26,7 +46,7 @@ export const M01: Rule = {
     const scaled = (id: string): boolean =>
       upstream(ctx.pipeline, id).some((n) => n.type === 'scale');
     const needy = modelNodes(ctx.pipeline).filter(
-      (m) => has(SCALE_SENSITIVE, algorithmOf(m)) && !scaled(m.id),
+      (m) => isScaleSensitive(m, ctx.task === 'classification') && !scaled(m.id),
     );
     const first = needy[0];
     if (!first) return [];

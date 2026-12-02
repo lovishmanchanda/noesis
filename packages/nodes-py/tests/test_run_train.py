@@ -131,6 +131,9 @@ ALL_MODELS = [
     ("adaboost", "regression"), ("adaboost", "classification"),
     ("hist_gradient_boosting", "regression"), ("hist_gradient_boosting", "classification"),
     ("lightgbm", "regression"), ("lightgbm", "classification"),
+    ("bagging", "regression"), ("bagging", "classification"),
+    ("voting", "regression"), ("voting", "classification"),
+    ("stacking", "regression"), ("stacking", "classification"),
 ]
 
 

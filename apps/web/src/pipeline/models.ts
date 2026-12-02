@@ -244,6 +244,46 @@ export const MODELS: ModelInfo[] = [
     },
   },
   {
+    id: 'bagging',
+    official: 'BaggingClassifier / BaggingRegressor',
+    name: 'Bagging',
+    strength:
+      'Trains the same simple model on many random draws of the rows and averages them. Steadier than one copy.',
+    suits: 'Small and medium tables. Slower than one model by the number of copies.',
+    watch: 'Nothing live: it trains in one step. The scores come at the end.',
+    baseline: false,
+    tasks: ['regression', 'classification'],
+    presets: {
+      fast: { n_estimators: 5 },
+      balanced: { n_estimators: 10 },
+      accurate: { n_estimators: 50 },
+    },
+  },
+  {
+    id: 'voting',
+    official: 'VotingClassifier / VotingRegressor',
+    name: 'Voting ensemble',
+    strength: 'Several different models answer, and the answers are averaged or voted on.',
+    suits:
+      'When no single model clearly wins. Scale the columns if a linear or nearest-neighbour member is chosen.',
+    watch: 'Nothing live: it trains in one step. The scores come at the end.',
+    baseline: false,
+    tasks: ['regression', 'classification'],
+    presets: same({}),
+  },
+  {
+    id: 'stacking',
+    official: 'StackingClassifier / StackingRegressor',
+    name: 'Stacking ensemble',
+    strength: 'Several models answer, and a final simple model learns how best to combine them.',
+    suits:
+      'Medium tables, where a small gain is worth the extra time. Scale the columns if a linear or nearest-neighbour member is chosen.',
+    watch: 'Nothing live: it trains in one step. The scores come at the end.',
+    baseline: false,
+    tasks: ['regression', 'classification'],
+    presets: same({}),
+  },
+  {
     id: 'mlp',
     official: 'MLPClassifier / MLPRegressor',
     name: 'Neural network',

@@ -2196,6 +2196,131 @@
         }
       },
       "official": "lightgbm.LGBMClassifier / LGBMRegressor"
+    },
+    "bagging": {
+      "label": "Bagging",
+      "tasks": ["regression", "classification"],
+      "params": {
+        "base_model": {
+          "type": "enum",
+          "default": "decision_tree",
+          "options": ["decision_tree", "linear", "knn"],
+          "level": "basic",
+          "label": "Model to repeat",
+          "help": "The simple model that is trained again on each random draw of the rows."
+        },
+        "n_estimators": {
+          "type": "int",
+          "default": 10,
+          "min": 2,
+          "max": 200,
+          "tune": {
+            "range": [5, 100]
+          },
+          "level": "basic",
+          "label": "Number of copies",
+          "help": "How many copies are trained and combined."
+        },
+        "max_samples": {
+          "type": "float",
+          "default": 1,
+          "min": 0.1,
+          "max": 1,
+          "tune": {
+            "range": [0.3, 1]
+          },
+          "level": "basic",
+          "label": "Share of rows per copy",
+          "help": "Each copy sees this share of the rows."
+        },
+        "max_features": {
+          "type": "float",
+          "default": 1,
+          "min": 0.1,
+          "max": 1,
+          "level": "advanced",
+          "label": "Share of columns per copy",
+          "help": "Each copy sees this share of the columns."
+        },
+        "bootstrap": {
+          "type": "bool",
+          "default": true,
+          "level": "advanced",
+          "label": "Resample rows",
+          "help": "Draw rows with replacement."
+        }
+      },
+      "official": "sklearn.ensemble.BaggingClassifier / BaggingRegressor"
+    },
+    "voting": {
+      "label": "Voting ensemble",
+      "tasks": ["regression", "classification"],
+      "params": {
+        "members": {
+          "type": "strings",
+          "default": ["linear", "random_forest", "knn"],
+          "options": [
+            "linear",
+            "decision_tree",
+            "random_forest",
+            "extra_trees",
+            "hist_gradient_boosting",
+            "knn",
+            "naive_bayes"
+          ],
+          "level": "basic",
+          "label": "Models that vote",
+          "help": "Each member is trained with its usual settings and the answers are averaged (numbers) or voted on (categories). Choose at least two."
+        },
+        "voting": {
+          "type": "enum",
+          "default": "soft",
+          "options": ["soft", "hard"],
+          "level": "advanced",
+          "label": "How categories are combined",
+          "help": "Soft averages the probabilities; hard counts votes. Numbers are always averaged."
+        }
+      },
+      "official": "sklearn.ensemble.VotingClassifier / VotingRegressor"
+    },
+    "stacking": {
+      "label": "Stacking ensemble",
+      "tasks": ["regression", "classification"],
+      "params": {
+        "members": {
+          "type": "strings",
+          "default": ["linear", "random_forest", "knn"],
+          "options": [
+            "linear",
+            "decision_tree",
+            "random_forest",
+            "extra_trees",
+            "hist_gradient_boosting",
+            "knn",
+            "naive_bayes"
+          ],
+          "level": "basic",
+          "label": "Models to stack",
+          "help": "Each member is trained with its usual settings. A final simple model learns how to combine their answers. Choose at least two."
+        },
+        "cv": {
+          "type": "int",
+          "default": 5,
+          "min": 2,
+          "max": 10,
+          "level": "advanced",
+          "label": "Folds for the final model",
+          "help": "The final model learns from answers the members gave on rows they were not trained on."
+        },
+        "passthrough": {
+          "type": "bool",
+          "default": false,
+          "level": "advanced",
+          "label": "Give the final model the columns too",
+          "help": "The final model also sees the original columns, not only the members' answers."
+        }
+      },
+      "official": "sklearn.ensemble.StackingClassifier / StackingRegressor"
     }
   }
 }

@@ -230,6 +230,9 @@ function Picture({ visual }: { visual: VisualState }) {
     algorithm === 'naive_bayes' ||
     algorithm === 'adaboost' ||
     algorithm === 'lightgbm' ||
+    algorithm === 'bagging' ||
+    algorithm === 'voting' ||
+    algorithm === 'stacking' ||
     algorithm === 'hist_gradient_boosting'
   )
     return (

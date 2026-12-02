@@ -974,6 +974,30 @@ describe('rules: fires, does not fire, boundary', () => {
   });
 });
 
+describe('scaling advice for combined models', () => {
+  const withParams = (ctx: RuleContext, params: Record<string, unknown>) => withModel(ctx, params);
+  it('asks for scaling when a member is nearest neighbours, or a linear member predicts a category', () => {
+    const vote = (members: string[], task: 'regression' | 'classification') =>
+      withParams(
+        task === 'regression'
+          ? regression([num('a')], { model: 'voting' })
+          : classification([num('a')], { model: 'voting' }),
+        { members },
+      );
+    expect(fired(vote(['random_forest', 'knn'], 'regression'), 'M01')).toHaveLength(1);
+    expect(fired(vote(['random_forest', 'linear'], 'classification'), 'M01')).toHaveLength(1);
+    expect(fired(vote(['random_forest', 'linear'], 'regression'), 'M01')).toHaveLength(0);
+    expect(fired(vote(['random_forest', 'extra_trees'], 'regression'), 'M01')).toHaveLength(0);
+  });
+
+  it('bagging needs it only for a base model that is sensitive', () => {
+    const bag = (base: string) =>
+      withParams(regression([num('a')], { model: 'bagging' }), { base_model: base });
+    expect(fired(bag('knn'), 'M01')).toHaveLength(1);
+    expect(fired(bag('decision_tree'), 'M01')).toHaveLength(0);
+  });
+});
+
 describe('wording and what a suggestion changes', () => {
   it('a forest with a gap that still scores best on new rows is a tip, any other model with that gap a warning', () => {
     const forest = run({

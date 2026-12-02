@@ -63,6 +63,12 @@ CASES = {
     "tuned-lightgbm": ([("split", {})] + PREP + [("model", {"algorithm": "lightgbm", "n_estimators": 30, "min_split_gain": 0.1, "max_bin": 63}), ("validate", {"method": "holdout"})], "regression", None),
     "tuned-mlp": ([("split", {})] + PREP + [("model", {"algorithm": "mlp", "epochs": 20, "hidden_layers": [6], "tol": 0.01}), ("validate", {"method": "holdout"})], "regression", None),
     "tuned-logistic": ([("split", {"strategy": "stratified"})] + PREP + [("model", {"algorithm": "logistic_regression", "fit_intercept": False, "tol": 0.001, "max_iter": 200}), ("validate", {"method": "holdout"})], "classification", CLASSIFY),
+    "bagging-trees": ([("split", {})] + PREP + [("model", {"algorithm": "bagging", "n_estimators": 8, "max_samples": 0.8}), ("validate", {"method": "holdout"})], "regression", None),
+    "bagging-knn-classifier": ([("split", {"strategy": "stratified"})] + PREP + [("model", {"algorithm": "bagging", "base_model": "knn", "n_estimators": 5}), ("validate", {"method": "holdout"})], "classification", CLASSIFY),
+    "voting-regression": ([("split", {})] + PREP + [("model", {"algorithm": "voting", "members": ["linear", "decision_tree", "knn"]}), ("validate", {"method": "holdout"})], "regression", None),
+    "voting-hard-classifier": ([("split", {"strategy": "stratified"})] + PREP + [("model", {"algorithm": "voting", "voting": "hard", "members": ["linear", "naive_bayes", "decision_tree"]}), ("validate", {"method": "holdout"})], "classification", CLASSIFY),
+    "stacking-regression": ([("split", {})] + PREP + [("model", {"algorithm": "stacking", "members": ["linear", "extra_trees"], "cv": 3, "passthrough": True}), ("validate", {"method": "holdout"})], "regression", None),
+    "stacking-classifier": ([("split", {"strategy": "stratified"})] + PREP + [("model", {"algorithm": "stacking", "members": ["linear", "decision_tree"], "cv": 3}), ("validate", {"method": "holdout"})], "classification", CLASSIFY),
     "knn-svm-style": ([("split", {})] + PREP + [("model", {"algorithm": "knn", "n_neighbors": 7}), ("validate", {"method": "holdout"})], "regression", None),
     "data-steps": (
         [("drop_duplicates", {}), ("filter_rows", {"column": "area", "operator": ">", "value": 40}),
@@ -104,6 +110,9 @@ def test_the_script_gives_the_same_scores_as_the_app(name, housing, tmp_path):
     expected = engine_scores(housing, pipeline)
     got = script_scores(tmp_path, housing, pipeline)
     for metric, value in expected.items():
+        if value is None:  # a score the model cannot give (no probabilities for hard voting): both sides say so
+            assert got[metric] is None, (metric, got, expected)
+            continue
         assert got[metric] == pytest.approx(value, rel=1e-6, abs=1e-9), (metric, got, expected)
 
 

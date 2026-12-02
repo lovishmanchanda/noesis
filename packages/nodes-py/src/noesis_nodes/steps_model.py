@@ -11,8 +11,9 @@ from sklearn import metrics as skm
 from sklearn.base import clone
 from sklearn.cluster import DBSCAN, AgglomerativeClustering, KMeans
 from sklearn.ensemble import (
-    AdaBoostClassifier, AdaBoostRegressor, ExtraTreesClassifier, ExtraTreesRegressor,
+    AdaBoostClassifier, AdaBoostRegressor, BaggingClassifier, BaggingRegressor, ExtraTreesClassifier, ExtraTreesRegressor,
     HistGradientBoostingClassifier, HistGradientBoostingRegressor, RandomForestClassifier, RandomForestRegressor,
+    StackingClassifier, StackingRegressor, VotingClassifier, VotingRegressor,
 )
 from sklearn.linear_model import ElasticNet, Lasso, LinearRegression, LogisticRegression, Ridge
 from sklearn.model_selection import KFold, RepeatedKFold, StratifiedKFold, TimeSeriesSplit
@@ -49,6 +50,47 @@ def _criterion(p: dict[str, Any], clf: bool) -> str:
     return chosen
 
 
+MEMBER_ALGORITHMS = {
+    "linear": ("logistic_regression", "linear_regression"),
+    "decision_tree": ("decision_tree", "decision_tree"),
+    "random_forest": ("random_forest", "random_forest"),
+    "extra_trees": ("extra_trees", "extra_trees"),
+    "hist_gradient_boosting": ("hist_gradient_boosting", "hist_gradient_boosting"),
+    "knn": ("knn", "knn"),
+    "naive_bayes": ("naive_bayes", None),
+}
+
+
+def member_algorithm(name: str, task: str) -> str:
+    """The model a member name stands for, for this task."""
+    if name not in MEMBER_ALGORITHMS:
+        raise ValueError(f"model: '{name}' cannot be a member of a combined model")
+    clf, reg = MEMBER_ALGORITHMS[name]
+    chosen = clf if task == "classification" else reg
+    if chosen is None:
+        raise ValueError(f"model: {name.replace('_', ' ')} can only predict categories, so it cannot be a member when predicting a number")
+    return chosen
+
+
+def member_params(algorithm: str, task: str) -> dict[str, Any]:
+    """A member is trained with its usual (default) settings."""
+    from .registry import resolve_params
+
+    return resolve_params({"type": "model", "params": {"algorithm": {"value": algorithm}}}, task)
+
+
+def _members(names: list[str], ctx: Ctx, jobs: int, seed: int) -> list[tuple[str, Any]]:
+    if len(names) < 2:
+        raise ValueError("model: choose at least two models to combine")
+    if len(set(names)) != len(names):
+        raise ValueError("model: each member can be chosen once")
+    out = []
+    for name in names:
+        algorithm = member_algorithm(name, ctx.task)
+        out.append((name, build_estimator(algorithm, member_params(algorithm, ctx.task), ctx, early_stopping=False)))
+    return out
+
+
 def build_estimator(algorithm: str, p: dict[str, Any], ctx: Ctx, early_stopping: bool = True) -> Any:
     """A fresh, unfitted estimator from the step's settings."""
     clf = ctx.task == "classification"
@@ -60,6 +102,22 @@ def build_estimator(algorithm: str, p: dict[str, Any], ctx: Ctx, early_stopping:
         return Ridge(alpha=p["alpha"], fit_intercept=p["fit_intercept"], solver=p["solver"], tol=p["tol"])
     if algorithm == "lasso":
         return Lasso(alpha=p["alpha"], max_iter=p["max_iter"], fit_intercept=p["fit_intercept"], tol=p["tol"], selection=p["selection"], positive=p["positive"], random_state=seed)
+    if algorithm == "bagging":
+        base_name = member_algorithm(p["base_model"], ctx.task)
+        base = build_estimator(base_name, member_params(base_name, ctx.task), ctx, early_stopping=False)
+        return pick(BaggingClassifier, BaggingRegressor)(
+            estimator=base, n_estimators=p["n_estimators"], max_samples=float(p["max_samples"]), max_features=float(p["max_features"]),  # floats: a whole 1 would mean one row
+            bootstrap=p["bootstrap"], n_jobs=jobs, random_state=seed,
+        )
+    if algorithm == "voting":
+        members = _members(p["members"], ctx, jobs, seed)
+        if clf:
+            return VotingClassifier(estimators=members, voting=p["voting"], n_jobs=jobs)
+        return VotingRegressor(estimators=members, n_jobs=jobs)
+    if algorithm == "stacking":
+        members = _members(p["members"], ctx, jobs, seed)
+        final = LogisticRegression(max_iter=1000) if clf else Ridge()
+        return pick(StackingClassifier, StackingRegressor)(estimators=members, final_estimator=final, cv=p["cv"], passthrough=p["passthrough"], n_jobs=jobs)
     if algorithm == "elastic_net":
         return ElasticNet(alpha=p["alpha"], l1_ratio=p["l1_ratio"], max_iter=p["max_iter"], fit_intercept=p["fit_intercept"], tol=p["tol"], selection=p["selection"], positive=p["positive"], random_state=seed)
     if algorithm == "logistic_regression":
@@ -84,7 +142,7 @@ def build_estimator(algorithm: str, p: dict[str, Any], ctx: Ctx, early_stopping:
             n_estimators=p["n_estimators"], max_depth=p["max_depth"], min_samples_leaf=p["min_samples_leaf"],
             max_features=None if p["max_features"] == "all" else p["max_features"], bootstrap=p["bootstrap"],
             n_jobs=jobs, random_state=seed, criterion=_criterion(p, clf), min_samples_split=p["min_samples_split"],
-            max_leaf_nodes=p["max_leaf_nodes"], ccp_alpha=p["ccp_alpha"], max_samples=p["max_samples"] if p["bootstrap"] else None, **kwargs,
+            max_leaf_nodes=p["max_leaf_nodes"], ccp_alpha=p["ccp_alpha"], max_samples=float(p["max_samples"]) if p["bootstrap"] and p["max_samples"] is not None else None, **kwargs,
         )
     if algorithm == "extra_trees":
         kwargs = {"class_weight": p["class_weight"]} if clf else {}
@@ -92,7 +150,7 @@ def build_estimator(algorithm: str, p: dict[str, Any], ctx: Ctx, early_stopping:
             n_estimators=p["n_estimators"], max_depth=p["max_depth"], min_samples_leaf=p["min_samples_leaf"],
             max_features=None if p["max_features"] == "all" else p["max_features"], bootstrap=p["bootstrap"],
             n_jobs=jobs, random_state=seed, criterion=_criterion(p, clf), min_samples_split=p["min_samples_split"],
-            max_leaf_nodes=p["max_leaf_nodes"], ccp_alpha=p["ccp_alpha"], max_samples=p["max_samples"] if p["bootstrap"] else None, **kwargs,
+            max_leaf_nodes=p["max_leaf_nodes"], ccp_alpha=p["ccp_alpha"], max_samples=float(p["max_samples"]) if p["bootstrap"] and p["max_samples"] is not None else None, **kwargs,
         )
     if algorithm == "adaboost":
         extra = {} if clf else {"loss": p["loss"]}

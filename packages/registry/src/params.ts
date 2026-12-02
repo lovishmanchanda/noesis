@@ -150,8 +150,15 @@ export function checkValue(spec: ParamSpec, value: unknown): string | null {
         ? null
         : `must be one of ${(spec.options ?? []).map(String).join(', ')}`;
     case 'columns':
-    case 'strings':
       return isStringArray(value) ? null : 'must be a list of names';
+    case 'strings': {
+      if (!isStringArray(value)) return 'must be a list of names';
+      const allowed = spec.options;
+      const wrong = allowed ? value.filter((v) => !allowed.includes(v)) : [];
+      return wrong.length === 0
+        ? null
+        : `can only contain ${(allowed ?? []).map(String).join(', ')}`;
+    }
     case 'floats':
       return Array.isArray(value) && value.every(isNumber) ? null : 'must be a list of numbers';
     case 'ints':

@@ -15,6 +15,10 @@ const FACTOR: Record<string, number> = {
   adaboost: 10,
   hist_gradient_boosting: 8,
   lightgbm: 8,
+  // Combined models hold several models at once. Not measured on big tables yet: kept on the safe side.
+  bagging: 12,
+  voting: 20,
+  stacking: 24,
   logistic_regression: 7,
   naive_bayes: 8,
   decision_tree: 10,
@@ -74,6 +78,12 @@ export function estimateSeconds(
       break;
     case 'decision_tree':
       seconds = rows * 1.5e-5 * width;
+      break;
+    case 'bagging':
+    case 'voting':
+    case 'stacking':
+      // Several models trained one after another (stacking trains each again for the final model).
+      seconds = rows * 3e-5 * width * (algorithm === 'stacking' ? 3 : 1);
       break;
     case 'knn':
       seconds = rows * rows * 1.5e-9;

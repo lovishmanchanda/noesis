@@ -34,11 +34,13 @@ REGRESSION = {
     "linear_regression": 0.85, "ridge": 0.85, "lasso": 0.85, "decision_tree": 0.6, "random_forest": 0.8,
     "gradient_boosting": 0.8, "knn": 0.7, "svm": -1.0, "mlp": 0.5,
     "elastic_net": 0.85, "extra_trees": 0.8, "adaboost": 0.5, "hist_gradient_boosting": 0.8, "lightgbm": 0.8,
+    "bagging": 0.7, "voting": 0.8, "stacking": 0.8,
 }
 CLASSIFICATION = {
     "logistic_regression": 0.8, "decision_tree": 0.75, "random_forest": 0.8, "gradient_boosting": 0.8,
     "knn": 0.75, "svm": 0.8, "naive_bayes": 0.7, "mlp": 0.75,
     "extra_trees": 0.8, "adaboost": 0.75, "hist_gradient_boosting": 0.8, "lightgbm": 0.8,
+    "bagging": 0.7, "voting": 0.8, "stacking": 0.8,
 }
 
 
@@ -191,3 +193,13 @@ def test_every_setting_in_the_registry_is_used_by_the_engine():
 def test_a_split_measure_that_does_not_fit_the_task_explains_itself(housing):
     with pytest.raises(ValueError, match="cannot be used to predict a number"):
         prepared(housing, {"algorithm": "random_forest", "n_estimators": 5, "criterion": "gini"}, extra=[("validate", {"method": "holdout"})])
+
+
+def test_combined_models_explain_bad_member_lists(housing):
+    for members, message in (
+        (["linear"], "at least two"),
+        (["linear", "linear"], "once"),
+        (["linear", "naive_bayes"], "only predict categories"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            prepared(housing, {"algorithm": "voting", "members": members}, extra=[("validate", {"method": "holdout"})])

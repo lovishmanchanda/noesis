@@ -68,6 +68,9 @@ MODEL_IMPORTS = {
     "elastic_net": "from sklearn.linear_model import ElasticNet",
     "extra_trees": "from sklearn.ensemble import ExtraTreesClassifier, ExtraTreesRegressor",
     "lightgbm": "from lightgbm import LGBMClassifier, LGBMRegressor",
+    "bagging": "from sklearn.ensemble import BaggingClassifier, BaggingRegressor",
+    "voting": "from sklearn.ensemble import VotingClassifier, VotingRegressor",
+    "stacking": "from sklearn.ensemble import StackingClassifier, StackingRegressor",
     "adaboost": "from sklearn.ensemble import AdaBoostClassifier, AdaBoostRegressor",
     "hist_gradient_boosting": "from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor",
     "logistic_regression": "from sklearn.linear_model import LogisticRegression",
@@ -371,6 +374,25 @@ class Writer:
 
         weight = {"class_weight": p.get("class_weight")} if clf else {}
         features = None if p.get("max_features") == "all" else p.get("max_features")
+        if algorithm in ("bagging", "voting", "stacking"):
+            from .steps_model import member_algorithm, member_params
+
+            def member(name: str) -> str:
+                inner = member_algorithm(name, self.task)
+                self.imports.add(MODEL_IMPORTS[inner])
+                return self.estimator(inner, member_params(inner, self.task))
+
+            if algorithm == "bagging":
+                return call(pick("BaggingClassifier", "BaggingRegressor"), f"estimator={member(p['base_model'])}, n_jobs=1, random_state=SEED",
+                            n_estimators=p["n_estimators"], max_samples=float(p["max_samples"]), max_features=float(p["max_features"]), bootstrap=p["bootstrap"])
+            if len(p["members"]) < 2 or len(set(p["members"])) != len(p["members"]):
+                raise ValueError("E_INVALID_PARAM: choose at least two different models to combine")
+            listed = "[" + ", ".join(f"({lit(n)}, {member(n)})" for n in p["members"]) + "]"
+            if algorithm == "voting":
+                return f"VotingClassifier(estimators={listed}, voting={lit(p['voting'])}, n_jobs=1)" if clf else f"VotingRegressor(estimators={listed}, n_jobs=1)"
+            self.imports.add("from sklearn.linear_model import LogisticRegression, Ridge")
+            final = "LogisticRegression(max_iter=1000)" if clf else "Ridge()"
+            return f"{pick('StackingClassifier', 'StackingRegressor')}(estimators={listed}, final_estimator={final}, cv={lit(p['cv'])}, passthrough={lit(p['passthrough'])}, n_jobs=1)"
         if algorithm == "linear_regression":
             return call("LinearRegression", fit_intercept=p["fit_intercept"], positive=p["positive"])
         if algorithm == "ridge":
@@ -394,7 +416,7 @@ class Writer:
             name = pick("RandomForestClassifier", "RandomForestRegressor") if algorithm == "random_forest" else pick("ExtraTreesClassifier", "ExtraTreesRegressor")
             return call(name, "n_jobs=1, random_state=SEED", n_estimators=p["n_estimators"], max_depth=p["max_depth"], min_samples_leaf=p["min_samples_leaf"],
                         max_features=features, bootstrap=p["bootstrap"], criterion=criterion(), min_samples_split=p["min_samples_split"],
-                        max_leaf_nodes=p["max_leaf_nodes"], ccp_alpha=p["ccp_alpha"], max_samples=p["max_samples"] if p["bootstrap"] else None, **weight)
+                        max_leaf_nodes=p["max_leaf_nodes"], ccp_alpha=p["ccp_alpha"], max_samples=float(p["max_samples"]) if p["bootstrap"] and p["max_samples"] is not None else None, **weight)
         if algorithm == "lightgbm":
             return call(pick("LGBMClassifier", "LGBMRegressor"), "n_jobs=1, random_state=SEED, verbose=-1", n_estimators=p["n_estimators"], learning_rate=p["learning_rate"],
                         num_leaves=p["num_leaves"], max_depth=-1 if p["max_depth"] is None else p["max_depth"], min_child_samples=p["min_child_samples"],
