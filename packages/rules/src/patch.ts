@@ -1,5 +1,5 @@
 import { NODE_INFO, nodeSpec, paramSpecs } from '@noesis/registry';
-import type { NOESISPipeline, PipelineNode } from '@noesis/schema';
+import type { NOESISPipeline, Param, PipelineNode } from '@noesis/schema';
 import type { PatchOp } from './types';
 
 /**
@@ -63,8 +63,31 @@ const sameWithoutColumns = (a: PipelineNode, b: PipelineNode): boolean => {
   return true;
 };
 
+/**
+ * When columns are removed, steps that were set up for them no longer have anything to work on,
+ * and a step that names a missing column fails. Take the columns out of those steps, and drop a
+ * step that is left with none.
+ */
+function forgetColumns(p: NOESISPipeline, gone: string[]): void {
+  const dead = new Set(gone);
+  for (const n of [...p.nodes]) {
+    if (n.type === 'drop_columns') continue;
+    const listed = n.params['columns']?.value;
+    if (Array.isArray(listed) && listed.some((c) => dead.has(String(c)))) {
+      const kept = listed.filter((c) => !dead.has(String(c)));
+      if (kept.length === 0) removeNode(p, n.id);
+      else n.params['columns'] = { ...(n.params['columns'] as Param), value: kept };
+      continue;
+    }
+    const sources = n.params['sourceColumns']?.value;
+    if (Array.isArray(sources) && sources.some((c) => dead.has(String(c)))) removeNode(p, n.id);
+  }
+}
+
 function addNode(p: NOESISPipeline, op: Extract<PatchOp, { op: 'addNode' }>): void {
   const { type, params } = op.node;
+  if (type === 'drop_columns' && Array.isArray(params['columns']))
+    forgetColumns(p, params['columns'].map(String));
   const node: PipelineNode = {
     id: '',
     type,

@@ -39,6 +39,30 @@ def test_numbers_stored_as_text_are_noticed():
     assert column(result, "x")["numberLike"] is True and column(result, "y")["numberLike"] is False
 
 
+def test_stand_ins_for_missing_values_are_reported():
+    frame = pd.DataFrame({
+        "job": ["clerk", "?", "?", "nurse", "-"],
+        "charges": ["1.5", " ", "3", "4", "5"],
+        "plain": list("abcde"),
+        "empty_word": ["NA", "N/A", "x", "y", "z"],
+    })
+    result = profile(frame)
+    assert column(result, "job")["markers"] == [{"value": "?", "count": 2}, {"value": "-", "count": 1}]
+    assert column(result, "charges")["markers"] == [{"value": " ", "count": 1}]
+    assert "markers" not in column(result, "plain")
+    # what the loader already reads as empty is not reported again
+    assert "markers" not in column(result, "empty_word")
+
+
+def test_reading_the_stand_in_as_empty_turns_the_column_into_numbers(tmp_path):
+    path = tmp_path / "t.csv"
+    path.write_text("charges,y\n1.5,a\n ,b\n3,c\n4,d\n")
+    before = json.loads(session.open_csv(str(path), "{}"))
+    after = json.loads(session.open_csv(str(path), json.dumps({"missingMarkers": ["", "NA", "N/A", "NaN", "null", " "]})))
+    assert column(before, "charges")["dtype"] in ("string", "category")
+    assert column(after, "charges")["dtype"] == "float" and column(after, "charges")["missing"] == 1
+
+
 def test_numeric_columns_have_stats_and_a_histogram(housing):
     income = column(profile(housing), "income")
     assert income["outliers"] >= 6 and income["skew"] > 1

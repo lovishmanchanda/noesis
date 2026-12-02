@@ -1,5 +1,6 @@
 import type { ColumnProfile, DatasetProfile } from '@noesis/engine-client';
 import { describe, expect, it } from 'vitest';
+import { applyToProject } from '../src/pipeline/apply';
 import { buildEarlyPipeline } from '../src/pipeline/build';
 import { defaultRoles, targetProblem } from '../src/pipeline/guess';
 import { blockedReason } from '../src/state/gates';
@@ -90,6 +91,28 @@ describe('pipeline builder', () => {
       header: { value: false, source: 'user' },
       encoding: { value: 'latin-1', source: 'user' },
     });
+  });
+
+  it('carries the chosen missing-value markers into the pipeline and back out of a patch', () => {
+    const markers = ['', 'NA', 'N/A', 'NaN', 'null', '?'];
+    const custom = project({
+      dataset: {
+        name: 'x.csv',
+        source: 'file',
+        settings: { missingMarkers: markers },
+        profile: profile(COLUMNS),
+      },
+    });
+    const { pipeline } = buildEarlyPipeline(custom);
+    expect(pipeline.nodes[0]?.params['missingMarkers']).toEqual({
+      value: markers,
+      source: 'user',
+    });
+    const applied = applyToProject(project(), [
+      { op: 'setParam', node: 'n0', param: 'missingMarkers', value: markers },
+    ]);
+    expect(applied.changes.loadSettings.missingMarkers).toEqual(markers);
+    expect(applied.reload).toBe(true);
   });
 
   it('records the roles and the data types', () => {

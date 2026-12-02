@@ -32,6 +32,8 @@ export interface ColumnProfile {
   targetTrend?: number | null;
   histogram?: { counts: number[]; min: number | null; max: number | null };
   top?: { value: string; count: number }[];
+  /** Text columns only: cells that look like a stand-in for a missing value ("?", "-", " ", "unknown"), with counts. */
+  markers?: { value: string; count: number }[];
 }
 
 export interface TargetProfile {

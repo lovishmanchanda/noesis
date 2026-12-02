@@ -316,8 +316,14 @@ const CASES: Case[] = [
     count: 0,
   },
   // C08 and C09: text columns
-  { rule: 'C08', label: '15 values', ctx: regression([cat('c', { unique: 15 })]), count: 1 },
-  { rule: 'C08', label: '16 values', ctx: regression([cat('c', { unique: 16 })]), count: 0 },
+  { rule: 'C08', label: '30 values', ctx: regression([cat('c', { unique: 30 })]), count: 1 },
+  { rule: 'C08', label: '31 values', ctx: regression([cat('c', { unique: 31 })]), count: 0 },
+  {
+    rule: 'C08',
+    label: '16 values (a gap found on Adult income)',
+    ctx: regression([cat('c', { unique: 16 })]),
+    count: 1,
+  },
   {
     rule: 'C08',
     label: 'already encoded',
@@ -328,14 +334,14 @@ const CASES: Case[] = [
   },
   {
     rule: 'C09',
-    label: '51 values',
-    ctx: regression([col('city', 'string', { unique: 51 })]),
+    label: '31 values',
+    ctx: regression([col('city', 'string', { unique: 31 })]),
     count: 1,
   },
   {
     rule: 'C09',
-    label: '50 values is the boundary',
-    ctx: regression([col('city', 'string', { unique: 50 })]),
+    label: '30 values is the boundary',
+    ctx: regression([col('city', 'string', { unique: 30 })]),
     count: 0,
   },
   // C12: a column that tracks the target too closely
@@ -387,6 +393,151 @@ const CASES: Case[] = [
     count: 0,
   },
   // M01, M04, M05: the model
+  // D06: a stand-in for a missing value in a text column
+  {
+    rule: 'D06',
+    label: 'a question mark in a text column',
+    ctx: ctxOf(
+      pipelineOf([{ name: 'job', dtype: 'string', role: 'feature' }]),
+      profileOf([col('job', 'string', { markers: [{ value: '?', count: 30 }] })]),
+    ),
+    count: 1,
+  },
+  {
+    rule: 'D06',
+    label: 'a blank space in what looks like a number column',
+    ctx: ctxOf(
+      pipelineOf([{ name: 'charges', dtype: 'string', role: 'feature' }]),
+      profileOf([col('charges', 'string', { markers: [{ value: ' ', count: 1 }] })]),
+    ),
+    count: 1,
+  },
+  {
+    rule: 'D06',
+    label: 'no stand-ins found',
+    ctx: ctxOf(
+      pipelineOf([{ name: 'job', dtype: 'string', role: 'feature' }]),
+      profileOf([col('job', 'string')]),
+    ),
+    count: 0,
+  },
+  {
+    rule: 'D06',
+    label: 'the marker is already read as empty',
+    ctx: ctxOf(
+      pipelineOf([{ name: 'job', dtype: 'string', role: 'feature' }], {
+        load: { missingMarkers: ['', 'NA', '?'] },
+      }),
+      profileOf([col('job', 'string', { markers: [{ value: '?', count: 30 }] })]),
+    ),
+    count: 0,
+  },
+  {
+    rule: 'D06',
+    label: 'the column is left out',
+    ctx: ctxOf(
+      pipelineOf([{ name: 'job', dtype: 'string', role: 'exclude' }]),
+      profileOf([col('job', 'string', { markers: [{ value: '?', count: 30 }] })]),
+    ),
+    count: 0,
+  },
+  // C10: extreme values far from the rest (at least 1% of rows beyond the fence, and the furthest 8 standard deviations out)
+  {
+    rule: 'C10',
+    label: 'a long tail',
+    ctx: regression([num('rooms', { median: 5, std: 3, min: 1, max: 140, outliers: 30 })]),
+    count: 1,
+  },
+  {
+    rule: 'C10',
+    label: 'a few mild outliers are normal',
+    ctx: regression([num('age', { median: 28, std: 14.5, min: 1, max: 80, outliers: 30 })]),
+    count: 0,
+  },
+  {
+    rule: 'C10',
+    label: 'too few extreme rows (boundary: 9 of 1000)',
+    ctx: regression([num('rooms', { median: 5, std: 3, min: 1, max: 140, outliers: 9 })]),
+    count: 0,
+  },
+  {
+    rule: 'C10',
+    label: 'exactly 1% of the rows (boundary: 10 of 1000)',
+    ctx: regression([num('rooms', { median: 5, std: 3, min: 1, max: 140, outliers: 10 })]),
+    count: 1,
+  },
+  {
+    rule: 'C10',
+    label:
+      'most rows share one value, so the fence is narrow but nothing is far away (hours worked)',
+    ctx: regression([num('hours', { median: 40, std: 12.3, min: 1, max: 99, outliers: 280 })]),
+    count: 0,
+  },
+  {
+    rule: 'C10',
+    label: 'no spread to measure against',
+    ctx: regression([num('flag', { median: 0, std: 0, min: 0, max: 99999, outliers: 80 })]),
+    count: 0,
+  },
+  {
+    rule: 'C10',
+    label: 'already handled',
+    ctx: regression([num('rooms', { median: 5, std: 3, min: 1, max: 140, outliers: 30 })], {
+      extra: [node('n3', 'handle_outliers', { columns: ['rooms'], method: 'iqr' })],
+    }),
+    count: 0,
+  },
+  // C11: positive numbers bunched at the low end
+  {
+    rule: 'C11',
+    label: 'a right-skewed positive column',
+    ctx: regression([num('population', { skew: 4.9, min: 3 })]),
+    count: 1,
+  },
+  {
+    rule: 'C11',
+    label: 'mild skew',
+    ctx: regression([num('income', { skew: 1.6, min: 0.5 })]),
+    count: 0,
+  },
+  {
+    rule: 'C11',
+    label: 'skew exactly at the limit',
+    ctx: regression([num('income', { skew: 2, min: 0.5 })]),
+    count: 0,
+  },
+  {
+    rule: 'C11',
+    label: 'zeros or negatives make a logarithm impossible',
+    ctx: regression([num('balance', { skew: 5, min: 0 })]),
+    count: 0,
+  },
+  {
+    rule: 'C11',
+    label: 'logarithm already added',
+    ctx: regression([num('population', { skew: 4.9, min: 3 })], {
+      extra: [
+        node('n3', 'derive_feature', {
+          newName: 'population_log',
+          kind: 'log',
+          sourceColumns: ['population'],
+        }),
+      ],
+    }),
+    count: 0,
+  },
+  {
+    rule: 'M01',
+    label: 'plain linear regression is the same in any units',
+    ctx: regression([num('a')], { model: 'linear_regression' }),
+    count: 0,
+  },
+  {
+    rule: 'M01',
+    label: 'logistic regression is not',
+    ctx: classification([num('a')], { model: 'logistic_regression' }),
+    count: 1,
+  },
   {
     rule: 'M01',
     label: 'knn without scaling',
@@ -784,6 +935,7 @@ describe('rules: fires, does not fire, boundary', () => {
       'D01',
       'D03',
       'D04',
+      'D06',
       'T01',
       'T04',
       'C01',
@@ -794,6 +946,8 @@ describe('rules: fires, does not fire, boundary', () => {
       'C07',
       'C08',
       'C09',
+      'C10',
+      'C11',
       'C12',
       'S01',
       'S02',
@@ -816,6 +970,109 @@ describe('rules: fires, does not fire, boundary', () => {
         mine.some((c) => c.count === 0),
         `${id} never stays quiet`,
       ).toBe(true);
+    }
+  });
+});
+
+describe('wording and what a suggestion changes', () => {
+  it('a forest with a gap that still scores best on new rows is a tip, any other model with that gap a warning', () => {
+    const forest = run({
+      id: 'f',
+      algorithm: 'random_forest',
+      trainScore: 0.2,
+      validationScore: 0.5,
+    });
+    const linear = run({
+      id: 'l',
+      algorithm: 'linear_regression',
+      baseline: true,
+      trainScore: 0.65,
+      validationScore: 0.64,
+    });
+    const best = fired(
+      { ...regression([num('a')], { model: 'random_forest' }), runs: [linear, forest] },
+      'R01',
+    );
+    expect(best.map((s) => s.severity)).toEqual(['tip']);
+    const worse = run({
+      id: 'f',
+      algorithm: 'random_forest',
+      trainScore: 0.2,
+      validationScore: 0.9,
+    });
+    const notBest = fired(
+      { ...regression([num('a')], { model: 'random_forest' }), runs: [linear, worse] },
+      'R01',
+    );
+    expect(notBest.map((s) => s.severity)).toEqual(['warn']);
+  });
+
+  it('removing a column also takes it out of steps already set up for it', () => {
+    const ctx = regression([num('a'), cat('b'), cat('c')], {
+      extra: [
+        node('n3', 'impute', { columns: ['a'], strategy: 'median' }),
+        node('n4', 'encode', { columns: ['b', 'c'], method: 'onehot' }),
+        node('n5', 'derive_feature', { newName: 'b_log', kind: 'log', sourceColumns: ['b'] }),
+      ],
+    });
+    const next = applyPatch(ctx.pipeline, [
+      { op: 'addNode', node: { type: 'drop_columns', params: { columns: ['a', 'b'] } } },
+    ]);
+    const types = next.nodes.map((n) => n.type);
+    expect(types).not.toContain('impute');
+    expect(types).not.toContain('derive_feature');
+    expect(next.nodes.find((n) => n.type === 'encode')?.params['columns']?.value).toEqual(['c']);
+    expect(validatePipeline(next).ok).toBe(true);
+  });
+
+  it('adds the logarithm without leaving out the original, so a fill or clip set on it still works', () => {
+    const [s] = fired(regression([num('population', { skew: 4.9, min: 3 })]), 'C11');
+    const patch = s?.actions[0]?.patch ?? [];
+    expect(patch).toHaveLength(1);
+    expect(patch[0]).toMatchObject({ op: 'addNode', node: { type: 'derive_feature' } });
+  });
+
+  it('names a model the way a person does', () => {
+    const [s] = fired(regression([num('a')], { model: 'mlp' }), 'M01');
+    expect(s?.message).toContain('neural network');
+    expect(s?.message).not.toContain('mlp');
+  });
+
+  it('does not add scaling when the baseline is plain linear regression', () => {
+    const [s] = fired(regression([num('a')], { model: 'random_forest' }), 'M04');
+    expect(s?.actions[0]?.patch.some((p) => p.op === 'addNode')).toBe(false);
+    const [c] = fired(classification([num('a')], { model: 'random_forest' }), 'M04');
+    expect(c?.actions[0]?.patch.some((p) => p.op === 'addNode')).toBe(true);
+  });
+
+  it('never shows a small share as 0%, and says "1 row"', () => {
+    const [s] = fired(regression([num('a', { missing: 1, missingPct: 0.001 })]), 'C05');
+    expect(s?.message).toBe('1 row (<1%) of "a" is empty in the training rows.');
+  });
+
+  it('reads the markers to add from the load step, so the default list is kept', () => {
+    const ctx = ctxOf(
+      pipelineOf([{ name: 'job', dtype: 'string', role: 'feature' }]),
+      profileOf([col('job', 'string', { markers: [{ value: '?', count: 30 }] })]),
+    );
+    const [s] = fired(ctx, 'D06');
+    expect(s?.actions[0]?.patch).toEqual([
+      {
+        op: 'setParam',
+        node: 'n1',
+        param: 'missingMarkers',
+        value: ['', 'NA', 'N/A', 'NaN', 'null', '?'],
+      },
+    ]);
+  });
+});
+
+describe('every text column is covered by one rule or the other', () => {
+  it('has no number of categories that neither C08 nor C09 handles', () => {
+    for (let unique = 2; unique <= 600; unique++) {
+      const ctx = regression([col('c', 'string', { unique })]);
+      const hits = evaluateRules(ctx).filter((s) => /^C0[89]/.test(s.ruleId));
+      expect(hits, `${unique} values`).toHaveLength(1);
     }
   });
 });

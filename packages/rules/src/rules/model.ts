@@ -1,5 +1,6 @@
 import {
   BASELINES,
+  algorithmName,
   paramValue,
   SCALE_SENSITIVE,
   algorithmOf,
@@ -33,7 +34,7 @@ export const M01: Rule = {
     return [
       suggest(M01, {
         target: { kind: 'model', name: first.id },
-        message: `A ${algorithm.replaceAll('_', ' ')} model is sensitive to the size of the numbers.`,
+        message: `A ${algorithmName(algorithm)} model is sensitive to the size of the numbers.`,
         why: 'A column measured in thousands outweighs a column measured in fractions unless both are put on the same scale. Without scaling, the model leans on whichever column has the biggest numbers.',
         evidence: { algorithm },
         actions: [
@@ -62,8 +63,10 @@ export const M04: Rule = {
     const algorithm = algorithmOf(model);
     if (!algorithm || has(BASELINES, algorithm)) return [];
     const baseline = ctx.task === 'classification' ? 'logistic_regression' : 'linear_regression';
-    // The baseline is a linear model, which needs scaled columns (rule M01), so scale in the same step.
-    const scaled = upstream(ctx.pipeline, model.id).some((n) => n.type === 'scale');
+    // Logistic regression needs scaled columns (rule M01), so scale in the same step. Plain linear regression does not.
+    const scaled =
+      !has(SCALE_SENSITIVE, baseline) ||
+      upstream(ctx.pipeline, model.id).some((n) => n.type === 'scale');
     return [
       suggest(M04, {
         target: { kind: 'model', name: model.id },
@@ -72,7 +75,7 @@ export const M04: Rule = {
         evidence: { algorithm },
         actions: [
           {
-            label: `Run ${baseline.replaceAll('_', ' ')} first`,
+            label: `Run ${algorithmName(baseline)} first`,
             patch: [
               { op: 'setParam', node: model.id, param: 'algorithm', value: baseline },
               ...(scaled

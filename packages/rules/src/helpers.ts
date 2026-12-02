@@ -12,8 +12,11 @@ import type {
 
 export const TREE_MODELS = ['decision_tree', 'random_forest', 'gradient_boosting'] as const;
 /** Models whose results change when columns have very different ranges. */
+/**
+ * Models whose result changes with the size of the numbers. Plain linear regression is not among
+ * them: its predictions are the same whatever units the columns are in.
+ */
 export const SCALE_SENSITIVE = [
-  'linear_regression',
   'ridge',
   'lasso',
   'logistic_regression',
@@ -24,6 +27,26 @@ export const SCALE_SENSITIVE = [
   'dbscan',
   'hierarchical',
 ] as const;
+const NAMES: Record<string, string> = {
+  linear_regression: 'linear regression',
+  ridge: 'ridge regression',
+  lasso: 'lasso regression',
+  logistic_regression: 'logistic regression',
+  decision_tree: 'decision tree',
+  random_forest: 'random forest',
+  gradient_boosting: 'gradient boosting',
+  knn: 'nearest neighbours',
+  svm: 'support vector machine',
+  naive_bayes: 'naive Bayes',
+  mlp: 'neural network',
+  kmeans: 'K-means',
+  dbscan: 'DBSCAN',
+  hierarchical: 'hierarchical clustering',
+};
+
+/** What a person calls the model: "neural network", not "mlp". */
+export const algorithmName = (id: string): string => NAMES[id] ?? id.replaceAll('_', ' ');
+
 export const BASELINES = ['linear_regression', 'logistic_regression'] as const;
 
 export const NUMERIC = ['int', 'float'] as const;
@@ -102,7 +125,13 @@ export function upstream(p: NOESISPipeline, nodeId: string): PipelineNode[] {
   return p.nodes.filter((n) => seen.has(n.id));
 }
 
-export const percent = (share: number): string => `${Math.round(share * 100)}%`;
+/** A share as a whole percent; a share that is more than zero never shows as "0%". */
+export const percent = (share: number): string =>
+  share > 0 && share < 0.005 ? '<1%' : `${Math.round(share * 100)}%`;
+
+/** "1 row", "2 rows". */
+export const plural = (n: number, one: string, many = `${one}s`): string =>
+  `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
 /** Puts a share in a bucket (0.38 with width 0.1 gives "0.3"), for the dismissal fingerprint. */
 export function bucket(value: number | null | undefined, width = 0.1): string {

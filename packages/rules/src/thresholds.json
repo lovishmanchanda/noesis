@@ -6,6 +6,9 @@
   "D03": {
     "duplicateShare": 0.01
   },
+  "D06": {
+    "minCells": 1
+  },
   "T04": {
     "minorityShare": 0.1
   },
@@ -20,10 +23,17 @@
     "skewForMedian": 0.5
   },
   "C08": {
-    "maxCategories": 15
+    "maxCategories": 30
   },
   "C09": {
-    "minCategories": 50
+    "minCategories": 30
+  },
+  "C10": {
+    "outlierShare": 0.01,
+    "deviations": 8
+  },
+  "C11": {
+    "skew": 2
   },
   "C12": {
     "correlation": 0.98

@@ -9,6 +9,7 @@ import {
   nodesOfType,
   paramValue,
   percent,
+  plural,
   roleOf,
   suggest,
 } from '../helpers';
@@ -160,7 +161,7 @@ function fillRule(
       const strategy = fillStrategy(c, ctx.thresholds.C05.skewForMedian);
       return suggest(rule, {
         target: { kind: 'column', name: c.name },
-        message: `${c.missing} rows (${percent(c.missingPct)}) of "${c.name}" are empty in the training rows.`,
+        message: `${plural(c.missing, 'row')} (${percent(c.missingPct)}) of "${c.name}" ${c.missing === 1 ? 'is' : 'are'} empty in the training rows.`,
         why: `Most models cannot use empty cells. Filling with ${strategyName(strategy)} keeps every row. ${strategyWhy(strategy)}`,
         evidence: { missingPct: c.missingPct, missing: c.missing, skew: c.skew ?? null },
         actions: [
@@ -371,4 +372,99 @@ export const C12: Rule = {
   },
 };
 
-export const COLUMN_RULES: Rule[] = [C01, C02, C04, C05, C06, C07, C08, C09, C12];
+export const C10: Rule = {
+  id: 'C10_extreme_values',
+  group: 'C',
+  stage: 'missing',
+  severity: 'tip',
+  priority: 62,
+  appliesTo: ALL,
+  uses: 'train',
+  evaluate(ctx) {
+    const { outlierShare, deviations } = ctx.thresholds.C10;
+    const rows = ctx.train?.rows ?? 0;
+    return perColumn(ctx, 'train', (c) => {
+      if (!isNumeric(c) || !c.outliers || rows === 0) return null;
+      if (covers(ctx.pipeline, 'handle_outliers', c.name)) return null;
+      const share = c.outliers / Math.max(1, rows - c.missing);
+      const { median, std, min, max } = c;
+      if (share < outlierShare) return null;
+      if (typeof median !== 'number' || typeof std !== 'number' || std <= 0) return null;
+      // How far the furthest value is from the middle, in standard deviations. The fence of the
+      // middle half alone would flag a column where most rows share one value (hours worked: 40).
+      const far = Math.max(
+        typeof max === 'number' ? (max - median) / std : 0,
+        typeof min === 'number' ? (median - min) / std : 0,
+      );
+      if (far < deviations) return null;
+      return suggest(C10, {
+        target: { kind: 'column', name: c.name },
+        message: `"${c.name}" has ${plural(c.outliers, 'extreme value')} (${percent(share)} of the rows); the furthest is ${Math.round(far)} standard deviations from the middle.`,
+        why: 'A few values far from all the others can pull a fit towards them, and they stretch any scaling. Pulling them in to the usual range keeps every row and the rest of its values.',
+        evidence: { outliers: c.outliers, share, deviations: Math.round(far) },
+        actions: [
+          {
+            label: 'Pull them in to the usual range',
+            patch: [
+              {
+                op: 'addNode',
+                node: {
+                  type: 'handle_outliers',
+                  params: { columns: [c.name], method: 'iqr', threshold: 1.5, action: 'clip' },
+                },
+              },
+            ],
+          },
+        ],
+        buckets: bucket(share, 0.05),
+      });
+    });
+  },
+};
+
+export const C11: Rule = {
+  id: 'C11_skewed_positive',
+  group: 'C',
+  stage: 'features',
+  severity: 'tip',
+  priority: 63,
+  appliesTo: ALL,
+  uses: 'train',
+  evaluate(ctx) {
+    return perColumn(ctx, 'train', (c) => {
+      if (!isNumeric(c) || typeof c.skew !== 'number' || c.skew <= ctx.thresholds.C11.skew)
+        return null;
+      if (typeof c.min !== 'number' || c.min <= 0) return null;
+      const used = nodesOfType(ctx.pipeline, 'derive_feature').some((n) => {
+        const sources = paramValue(n, 'sourceColumns');
+        return (
+          paramValue(n, 'kind') === 'log' && Array.isArray(sources) && sources.includes(c.name)
+        );
+      });
+      if (used) return null;
+      return suggest(C11, {
+        target: { kind: 'column', name: c.name },
+        message: `"${c.name}" is bunched at the low end with a long tail of large values (skew ${c.skew.toFixed(1)}).`,
+        why: 'Taking the logarithm spreads the bunched values out and pulls the tail in, which helps models that read size directly (linear models, nearest neighbours, neural networks). Trees are not affected either way. The original column stays, so a step already set on it keeps working.',
+        evidence: { skew: c.skew },
+        actions: [
+          {
+            label: 'Add the logarithm as a new column',
+            patch: [
+              {
+                op: 'addNode',
+                node: {
+                  type: 'derive_feature',
+                  params: { newName: `${c.name}_log`, kind: 'log', sourceColumns: [c.name] },
+                },
+              },
+            ],
+          },
+        ],
+        buckets: bucket(c.skew, 2),
+      });
+    });
+  },
+};
+
+export const COLUMN_RULES: Rule[] = [C01, C02, C04, C05, C06, C07, C08, C09, C10, C11, C12];

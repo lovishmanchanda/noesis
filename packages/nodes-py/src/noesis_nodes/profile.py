@@ -91,6 +91,25 @@ def _numeric_stats(series: pd.Series) -> dict[str, Any]:
     }
 
 
+# Words and signs that usually stand for "no value" in a text column. The ones the loader already
+# treats as empty ("", NA, N/A, NaN, null) are left out, so only what it would miss is reported.
+MARKER_CANDIDATES = (
+    "?", "-", "--", "---", ".", "..", "n/a", "na", "Na", "nan", "NAN", "Null", "NULL", "none", "None",
+    "NONE", "nil", "unknown", "Unknown", "UNKNOWN", "missing", "Missing", "MISSING", "undefined",
+    "#N/A", " ", "  ",
+)
+
+
+def _markers(series: pd.Series) -> list[dict[str, Any]]:
+    """Cells in a text column that look like a stand-in for a missing value, with how many there are."""
+    found = []
+    for candidate in MARKER_CANDIDATES:
+        count = int((series == candidate).sum())
+        if count:
+            found.append({"value": candidate, "count": count})
+    return found[:5]
+
+
 def profile_column(series: pd.Series, name: str, rows: int) -> dict[str, Any]:
     dtype = infer_dtype(series)
     missing = int(series.isna().sum())
@@ -113,6 +132,9 @@ def profile_column(series: pd.Series, name: str, rows: int) -> dict[str, Any]:
         info["top"] = [{"value": str(k), "count": int(v)} for k, v in top.items()]
         if dtype in ("string", "category"):
             info["numberLike"] = _number_share(series) >= 0.95
+            markers = _markers(series)
+            if markers:
+                info["markers"] = markers
     if dtype == "datetime":
         parsed = pd.to_datetime(series, errors="coerce", format="mixed")
         info["min"], info["max"] = _clean(parsed.min()), _clean(parsed.max())

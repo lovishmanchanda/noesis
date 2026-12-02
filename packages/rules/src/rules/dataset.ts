@@ -1,4 +1,4 @@
-import { nodesOfType, paramValue, percent, suggest } from '../helpers';
+import { nodesOfType, paramValue, percent, plural, roleOf, suggest } from '../helpers';
 import type { Rule } from '../types';
 
 const ALL = ['regression', 'classification', 'clustering', 'forecasting'] as const;
@@ -91,4 +91,64 @@ export const D04: Rule = {
   },
 };
 
-export const DATASET_RULES: Rule[] = [D01, D03, D04];
+/** What the loader treats as empty unless told otherwise (the default of the `missingMarkers` setting). */
+export const DEFAULT_MARKERS = ['', 'NA', 'N/A', 'NaN', 'null'];
+
+const markerLabel = (value: string): string =>
+  value.trim() === '' ? 'a blank space' : `"${value}"`;
+
+export const D06: Rule = {
+  id: 'D06_missing_markers',
+  group: 'D',
+  stage: 'data',
+  severity: 'warn',
+  priority: 75,
+  appliesTo: ALL,
+  uses: 'raw',
+  evaluate(ctx) {
+    const load = nodesOfType(ctx.pipeline, 'load_csv')[0];
+    if (!load) return [];
+    const current = paramValue(load, 'missingMarkers');
+    const known = Array.isArray(current) ? current.map(String) : DEFAULT_MARKERS;
+    const hits = ctx.raw.columns.flatMap((c) =>
+      roleOf(ctx.pipeline, c.name) === 'exclude'
+        ? []
+        : (c.markers ?? [])
+            .filter((m) => !known.includes(m.value))
+            .map((m) => ({ column: c.name, value: m.value, count: m.count })),
+    );
+    if (hits.length === 0) return [];
+    const values = [...new Set(hits.map((h) => h.value))];
+    const columns = [...new Set(hits.map((h) => h.column))];
+    const cells = hits.reduce((sum, h) => sum + h.count, 0);
+    const labels = values.map(markerLabel).join(' and ');
+    const where =
+      columns.length === 1
+        ? `"${columns[0]}"`
+        : `${columns.length} columns (${columns.slice(0, 3).join(', ')}${columns.length > 3 ? ', …' : ''})`;
+    return [
+      suggest(D06, {
+        target: { kind: 'dataset' },
+        message: `${labels} probably stands for a missing value in ${where}.`,
+        why: `${plural(cells, 'cell')} hold ${labels}. While they are read as ordinary text, the column is not counted as having empty cells, a number column that contains one becomes text, and the value is treated as a category of its own. Reading them as empty lets the missing-value steps deal with them.`,
+        evidence: { markers: values.join(' '), columns: columns.length, cells },
+        actions: [
+          {
+            label: `Read ${labels} as empty`,
+            patch: [
+              {
+                op: 'setParam',
+                node: load.id,
+                param: 'missingMarkers',
+                value: [...known, ...values],
+              },
+            ],
+          },
+        ],
+        buckets: `${values.join('')}:${columns.length}`,
+      }),
+    ];
+  },
+};
+
+export const DATASET_RULES: Rule[] = [D01, D03, D04, D06];
