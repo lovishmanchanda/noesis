@@ -26,7 +26,7 @@ from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 from .context import Ctx, Data
 from .training import TRAINERS
 
-NAN_SAFE = {"decision_tree", "random_forest", "extra_trees", "gradient_boosting", "hist_gradient_boosting"}
+NAN_SAFE = {"decision_tree", "random_forest", "extra_trees", "gradient_boosting", "hist_gradient_boosting", "lightgbm"}
 CLUSTERING = {"kmeans", "dbscan", "hierarchical"}
 DEFAULT_METRICS = {
     "regression": ["rmse", "mae", "r2"],
@@ -87,6 +87,16 @@ def build_estimator(algorithm: str, p: dict[str, Any], ctx: Ctx, early_stopping:
             max_iter=p["max_iter"], learning_rate=p["learning_rate"], max_depth=p["max_depth"],
             min_samples_leaf=p["min_samples_leaf"], l2_regularization=p["l2_regularization"],
             early_stopping=False, random_state=seed, **kwargs,
+        )
+    if algorithm == "lightgbm":
+        from lightgbm import LGBMClassifier, LGBMRegressor  # loaded on demand, like XGBoost
+
+        kwargs = {"class_weight": p["class_weight"]} if clf else {}
+        return pick(LGBMClassifier, LGBMRegressor)(
+            n_estimators=p["n_estimators"], learning_rate=p["learning_rate"], num_leaves=p["num_leaves"],
+            max_depth=-1 if p["max_depth"] is None else p["max_depth"], min_child_samples=p["min_child_samples"],
+            subsample=p["subsample"], subsample_freq=1 if p["subsample"] < 1 else 0, colsample_bytree=p["colsample_bytree"],
+            reg_alpha=p["reg_alpha"], reg_lambda=p["reg_lambda"], n_jobs=jobs, random_state=seed, verbose=-1, **kwargs,
         )
     if algorithm == "gradient_boosting":
         from xgboost import XGBClassifier, XGBRegressor  # loaded on demand: the browser fetches it only when needed

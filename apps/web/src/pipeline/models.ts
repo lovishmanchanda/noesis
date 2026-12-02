@@ -228,6 +228,22 @@ export const MODELS: ModelInfo[] = [
     },
   },
   {
+    id: 'lightgbm',
+    official: 'LGBMClassifier / LGBMRegressor (LightGBM)',
+    name: 'LightGBM',
+    strength:
+      'Fast boosted trees that grow leaf by leaf. Often as accurate as XGBoost and quicker on big tables.',
+    suits: 'Thousands to millions of rows. Handles empty cells itself.',
+    watch: 'Nothing live: it trains in one step. The scores come at the end.',
+    baseline: false,
+    tasks: ['regression', 'classification'],
+    presets: {
+      fast: { n_estimators: 50, learning_rate: 0.2, num_leaves: 15 },
+      balanced: { n_estimators: 100, learning_rate: 0.1, num_leaves: 31 },
+      accurate: { n_estimators: 300, learning_rate: 0.05, num_leaves: 63 },
+    },
+  },
+  {
     id: 'mlp',
     official: 'MLPClassifier / MLPRegressor',
     name: 'Neural network',

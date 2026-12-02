@@ -33,12 +33,12 @@ def prepared(housing, model, extra=(), task="regression", columns=None, seed=42)
 REGRESSION = {
     "linear_regression": 0.85, "ridge": 0.85, "lasso": 0.85, "decision_tree": 0.6, "random_forest": 0.8,
     "gradient_boosting": 0.8, "knn": 0.7, "svm": -1.0, "mlp": 0.5,
-    "elastic_net": 0.85, "extra_trees": 0.8, "adaboost": 0.5, "hist_gradient_boosting": 0.8,
+    "elastic_net": 0.85, "extra_trees": 0.8, "adaboost": 0.5, "hist_gradient_boosting": 0.8, "lightgbm": 0.8,
 }
 CLASSIFICATION = {
     "logistic_regression": 0.8, "decision_tree": 0.75, "random_forest": 0.8, "gradient_boosting": 0.8,
     "knn": 0.75, "svm": 0.8, "naive_bayes": 0.7, "mlp": 0.75,
-    "extra_trees": 0.8, "adaboost": 0.75, "hist_gradient_boosting": 0.8,
+    "extra_trees": 0.8, "adaboost": 0.75, "hist_gradient_boosting": 0.8, "lightgbm": 0.8,
 }
 
 

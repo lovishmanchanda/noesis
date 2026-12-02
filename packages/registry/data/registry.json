@@ -273,8 +273,8 @@
           "optionNames": {
             "onehot": "OneHotEncoder",
             "ordinal": "OrdinalEncoder",
-            "frequency": "CountFrequencyEncoder (feature-engine)",
-            "binary": "BinaryEncoder (category_encoders)",
+            "frequency": "count / frequency encoding (like feature-engine's CountFrequencyEncoder)",
+            "binary": "binary encoding (like category_encoders' BinaryEncoder)",
             "hashing": "FeatureHasher"
           }
         },
@@ -420,7 +420,7 @@
             "log": "numpy.log",
             "bin": "KBinsDiscretizer(strategy='uniform')",
             "polynomial": "PolynomialFeatures",
-            "cyclical": "CyclicalFeatures (feature-engine): numpy.sin and numpy.cos"
+            "cyclical": "sine and cosine with numpy (like feature-engine's CyclicalFeatures)"
           }
         },
         "sourceColumns": {
@@ -1670,6 +1670,112 @@
         }
       },
       "official": "sklearn.ensemble.HistGradientBoostingClassifier / HistGradientBoostingRegressor"
+    },
+    "lightgbm": {
+      "label": "LightGBM",
+      "tasks": ["regression", "classification"],
+      "params": {
+        "n_estimators": {
+          "type": "int",
+          "default": 100,
+          "min": 10,
+          "max": 2000,
+          "tune": {
+            "range": [50, 500]
+          },
+          "level": "basic",
+          "label": "Number of rounds",
+          "help": "Each round adds a tree that corrects the errors so far."
+        },
+        "learning_rate": {
+          "type": "float",
+          "default": 0.1,
+          "min": 0.005,
+          "max": 1,
+          "tune": {
+            "range": [0.01, 0.3],
+            "scale": "log"
+          },
+          "level": "basic",
+          "label": "Learning rate",
+          "help": "How much each round counts. Lower is steadier but needs more rounds."
+        },
+        "num_leaves": {
+          "type": "int",
+          "default": 31,
+          "min": 2,
+          "max": 512,
+          "tune": {
+            "range": [8, 128]
+          },
+          "level": "basic",
+          "label": "Leaves per tree",
+          "help": "More leaves fit finer detail and overfit sooner."
+        },
+        "max_depth": {
+          "type": "int",
+          "default": null,
+          "min": 1,
+          "max": 50,
+          "level": "basic",
+          "label": "Deepest level",
+          "help": "Limits how many questions each tree may ask in a row. Empty means no limit."
+        },
+        "min_child_samples": {
+          "type": "int",
+          "default": 20,
+          "min": 1,
+          "max": 500,
+          "level": "advanced",
+          "label": "Rows needed per leaf",
+          "help": "Every leaf keeps at least this many rows."
+        },
+        "subsample": {
+          "type": "float",
+          "default": 1,
+          "min": 0.1,
+          "max": 1,
+          "level": "advanced",
+          "label": "Share of rows per tree",
+          "help": "Below 1, each tree sees a random part of the rows."
+        },
+        "colsample_bytree": {
+          "type": "float",
+          "default": 1,
+          "min": 0.1,
+          "max": 1,
+          "level": "advanced",
+          "label": "Share of columns per tree",
+          "help": "Below 1, each tree sees a random part of the columns."
+        },
+        "reg_alpha": {
+          "type": "float",
+          "default": 0,
+          "min": 0,
+          "max": 100,
+          "level": "advanced",
+          "label": "L1 penalty",
+          "help": "Higher values push leaf weights to zero."
+        },
+        "reg_lambda": {
+          "type": "float",
+          "default": 0,
+          "min": 0,
+          "max": 100,
+          "level": "advanced",
+          "label": "L2 penalty",
+          "help": "Higher values keep the leaf weights small."
+        },
+        "class_weight": {
+          "type": "enum",
+          "options": ["balanced"],
+          "default": null,
+          "level": "advanced",
+          "label": "Class weights",
+          "help": "Balanced gives rare classes more weight. Classification only."
+        }
+      },
+      "official": "lightgbm.LGBMClassifier / LGBMRegressor"
     }
   }
 }

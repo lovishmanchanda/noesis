@@ -67,6 +67,7 @@ MODEL_IMPORTS = {
     "lasso": "from sklearn.linear_model import Lasso",
     "elastic_net": "from sklearn.linear_model import ElasticNet",
     "extra_trees": "from sklearn.ensemble import ExtraTreesClassifier, ExtraTreesRegressor",
+    "lightgbm": "from lightgbm import LGBMClassifier, LGBMRegressor",
     "adaboost": "from sklearn.ensemble import AdaBoostClassifier, AdaBoostRegressor",
     "hist_gradient_boosting": "from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor",
     "logistic_regression": "from sklearn.linear_model import LogisticRegression",
@@ -384,6 +385,12 @@ class Writer:
             features = None if p["max_features"] == "all" else p["max_features"]
             return (f"{pick('ExtraTreesClassifier', 'ExtraTreesRegressor')}(n_estimators={lit(p['n_estimators'])}, max_depth={lit(p['max_depth'])}, "
                     f"min_samples_leaf={lit(p['min_samples_leaf'])}, max_features={lit(features)}, bootstrap={lit(p['bootstrap'])}, n_jobs=1, random_state=SEED{extra})")
+        if algorithm == "lightgbm":
+            extra = f", class_weight={lit(p['class_weight'])}" if clf else ""
+            depth = -1 if p["max_depth"] is None else p["max_depth"]
+            return (f"{pick('LGBMClassifier', 'LGBMRegressor')}(n_estimators={lit(p['n_estimators'])}, learning_rate={lit(p['learning_rate'])}, num_leaves={lit(p['num_leaves'])}, "
+                    f"max_depth={lit(depth)}, min_child_samples={lit(p['min_child_samples'])}, subsample={lit(p['subsample'])}, subsample_freq={1 if p['subsample'] < 1 else 0}, "
+                    f"colsample_bytree={lit(p['colsample_bytree'])}, reg_alpha={lit(p['reg_alpha'])}, reg_lambda={lit(p['reg_lambda'])}, n_jobs=1, random_state=SEED, verbose=-1{extra})")
         if algorithm == "adaboost":
             return (f"{pick('AdaBoostClassifier', 'AdaBoostRegressor')}(n_estimators={lit(p['n_estimators'])}, "
                     f"learning_rate={lit(p['learning_rate'])}, random_state=SEED)")

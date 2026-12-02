@@ -130,6 +130,7 @@ ALL_MODELS = [
     ("extra_trees", "regression"), ("extra_trees", "classification"),
     ("adaboost", "regression"), ("adaboost", "classification"),
     ("hist_gradient_boosting", "regression"), ("hist_gradient_boosting", "classification"),
+    ("lightgbm", "regression"), ("lightgbm", "classification"),
 ]
 
 

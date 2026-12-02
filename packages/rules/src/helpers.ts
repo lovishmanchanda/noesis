@@ -16,6 +16,7 @@ export const TREE_MODELS = [
   'extra_trees',
   'gradient_boosting',
   'hist_gradient_boosting',
+  'lightgbm',
   'adaboost',
 ] as const;
 /** Models whose results change when columns have very different ranges. */
@@ -42,6 +43,7 @@ const NAMES: Record<string, string> = {
   elastic_net: 'elastic net regression',
   extra_trees: 'extra trees',
   adaboost: 'AdaBoost',
+  lightgbm: 'LightGBM',
   hist_gradient_boosting: 'histogram gradient boosting',
   logistic_regression: 'logistic regression',
   decision_tree: 'decision tree',

@@ -14,6 +14,7 @@ const FACTOR: Record<string, number> = {
   // Not measured on big tables yet: these take the nearest measured relative, kept on the safe side.
   adaboost: 10,
   hist_gradient_boosting: 8,
+  lightgbm: 8,
   logistic_regression: 7,
   naive_bayes: 8,
   decision_tree: 10,
@@ -67,6 +68,7 @@ export function estimateSeconds(
       break;
     case 'gradient_boosting':
     case 'hist_gradient_boosting':
+    case 'lightgbm':
     case 'adaboost':
       seconds = rows * (settings.rounds ?? 100) * 6e-8 * ((settings.depth ?? 3) / 3) * width;
       break;

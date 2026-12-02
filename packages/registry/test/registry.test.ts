@@ -128,6 +128,6 @@ describe('official library names', () => {
 
   it('names the library class behind every model', () => {
     for (const [id, spec] of Object.entries(ALGORITHMS))
-      expect(spec.official, id).toMatch(/^(sklearn|xgboost)\./);
+      expect(spec.official, id).toMatch(/^(sklearn|xgboost|lightgbm)\./);
   });
 });

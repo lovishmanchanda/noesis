@@ -49,7 +49,10 @@ export function preflight(): { guard: Guard; problem: string | null } {
     ...((algorithm === 'random_forest' || algorithm === 'extra_trees') && trees !== undefined
       ? { trees }
       : {}),
-    ...((algorithm === 'gradient_boosting' || algorithm === 'adaboost') && trees !== undefined
+    ...((algorithm === 'gradient_boosting' ||
+      algorithm === 'adaboost' ||
+      algorithm === 'lightgbm') &&
+    trees !== undefined
       ? { rounds: trees }
       : {}),
     ...(algorithm === 'hist_gradient_boosting' && setting('max_iter') !== undefined

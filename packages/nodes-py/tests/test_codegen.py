@@ -45,6 +45,7 @@ CASES = {
     "extra-trees": ([("split", {})] + PREP + [("model", {"algorithm": "extra_trees", "n_estimators": 20, "max_depth": 6}), ("validate", {"method": "holdout"})], "regression", None),
     "adaboost-classifier": ([("split", {"strategy": "stratified"})] + PREP + [("model", {"algorithm": "adaboost", "n_estimators": 20}), ("validate", {"method": "holdout"})], "classification", CLASSIFY),
     "hist-boosting-classifier": ([("split", {"strategy": "stratified"})] + PREP + [("model", {"algorithm": "hist_gradient_boosting", "max_iter": 30, "class_weight": "balanced"}), ("validate", {"method": "holdout"})], "classification", CLASSIFY),
+    "lightgbm": ([("split", {})] + PREP + [("model", {"algorithm": "lightgbm", "n_estimators": 30, "num_leaves": 8, "subsample": 0.8}), ("validate", {"method": "holdout"})], "regression", None),
     "knn-svm-style": ([("split", {})] + PREP + [("model", {"algorithm": "knn", "n_neighbors": 7}), ("validate", {"method": "holdout"})], "regression", None),
     "data-steps": (
         [("drop_duplicates", {}), ("filter_rows", {"column": "area", "operator": ">", "value": 40}),

@@ -118,7 +118,13 @@ function overfitActions(node: PipelineNode, ctx: RuleContext): SuggestionAction[
 }
 
 /** Forests and boosted trees fit their own training rows almost perfectly even when they predict well. */
-const ENSEMBLES = ['random_forest', 'extra_trees', 'gradient_boosting', 'hist_gradient_boosting'];
+const ENSEMBLES = [
+  'random_forest',
+  'extra_trees',
+  'gradient_boosting',
+  'hist_gradient_boosting',
+  'lightgbm',
+];
 
 /** True when no other run with a validation score beats this one. */
 function bestOnNewRows(run: RunSummary, runs: RunSummary[]): boolean {
