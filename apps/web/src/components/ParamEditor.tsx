@@ -26,7 +26,9 @@ export function ParamEditor({
         {value === null || value === undefined ? <option value="">not set</option> : null}
         {(spec.options ?? []).map((o) => (
           <option key={String(o)} value={String(o)}>
-            {String(o)}
+            {spec.optionNames?.[String(o)]
+              ? `${String(o)} · ${spec.optionNames[String(o)]}`
+              : String(o)}
           </option>
         ))}
       </select>

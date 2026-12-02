@@ -1,3 +1,4 @@
+import { optionName } from '@noesis/registry';
 import type { ColumnProfile } from '@noesis/engine-client';
 import { StepList } from '../components/StepList';
 import { Bar, count, percent } from '../components/ui';
@@ -10,17 +11,26 @@ import { featureColumns, trainProfileOf, unfilled } from './shared';
 
 const isNumber = (c: ColumnProfile): boolean => c.dtype === 'int' || c.dtype === 'float';
 
-const FILL_NUMBER = [
-  ['median', 'Median (the middle value)'],
-  ['mean', 'Average'],
-  ['most_frequent', 'Most common value'],
-  ['constant', 'A fixed value (0)'],
-  ['knn', 'Look at similar rows'],
-] as const;
-const FILL_TEXT = [
-  ['most_frequent', 'Most common value'],
-  ['constant', 'The word “missing”'],
-] as const;
+const filled = (value: string, label: string): string => {
+  const official = optionName('impute', 'strategy', value);
+  return official ? `${label} · ${official}` : label;
+};
+const FILL_NUMBER = (
+  [
+    ['median', 'Median (the middle value)'],
+    ['mean', 'Average'],
+    ['most_frequent', 'Most common value'],
+    ['constant', 'A fixed value (0)'],
+    ['knn', 'Look at similar rows'],
+    ['iterative', 'Predict it from the other columns'],
+  ] as const
+).map(([v, label]) => [v, filled(v, label)] as const);
+const FILL_TEXT = (
+  [
+    ['most_frequent', 'Most common value'],
+    ['constant', 'The word “missing”'],
+  ] as const
+).map(([v, label]) => [v, filled(v, label)] as const);
 
 function edit(
   label: string,

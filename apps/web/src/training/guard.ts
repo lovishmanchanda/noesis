@@ -10,6 +10,10 @@ const FACTOR: Record<string, number> = {
   linear_regression: 8,
   ridge: 8,
   lasso: 8,
+  elastic_net: 8,
+  // Not measured on big tables yet: these take the nearest measured relative, kept on the safe side.
+  adaboost: 10,
+  hist_gradient_boosting: 8,
   logistic_regression: 7,
   naive_bayes: 8,
   decision_tree: 10,
@@ -58,9 +62,12 @@ export function estimateSeconds(
   let seconds: number;
   switch (algorithm) {
     case 'random_forest':
+    case 'extra_trees':
       seconds = rows * (settings.trees ?? 100) * 3.3e-6 * width;
       break;
     case 'gradient_boosting':
+    case 'hist_gradient_boosting':
+    case 'adaboost':
       seconds = rows * (settings.rounds ?? 100) * 6e-8 * ((settings.depth ?? 3) / 3) * width;
       break;
     case 'decision_tree':
@@ -108,7 +115,7 @@ export function memoryGuard(
   settings: GuardSettings = {},
 ): Guard {
   const factor =
-    (algorithm === 'random_forest'
+    (algorithm === 'random_forest' || algorithm === 'extra_trees'
       ? FOREST_BASE + FOREST_PER_TREE * (settings.trees ?? 100)
       : (FACTOR[algorithm] ?? 8)) + (settings.folds ? 1 : 0);
   const estimateMB = Math.round(BASE_MB + (rows * columns * 8 * factor) / 1e6);

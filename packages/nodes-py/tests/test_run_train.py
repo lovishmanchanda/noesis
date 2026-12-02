@@ -126,6 +126,10 @@ ALL_MODELS = [
     ("knn", "regression"), ("knn", "classification"),
     ("svm", "regression"), ("svm", "classification"),
     ("mlp", "regression"), ("mlp", "classification"),
+    ("elastic_net", "regression"),
+    ("extra_trees", "regression"), ("extra_trees", "classification"),
+    ("adaboost", "regression"), ("adaboost", "classification"),
+    ("hist_gradient_boosting", "regression"), ("hist_gradient_boosting", "classification"),
 ]
 
 

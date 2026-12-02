@@ -1,3 +1,4 @@
+import { optionName } from '@noesis/registry';
 import { useProject } from '../state/project';
 import { StepList } from '../components/StepList';
 import { count } from '../components/ui';
@@ -7,18 +8,33 @@ import { requestRun, useRun } from '../state/run';
 import { applyAction, applyPatchAs, recordEdit, useSuggestions } from '../state/suggestions';
 import { featureColumns, names, notReady, trainProfileOf } from './shared';
 
-const ENCODINGS = [
-  ['onehot', 'A yes-or-no column per value'],
-  ['frequency', 'How often each value appears'],
-  ['binary', 'Binary digits (few columns)'],
-] as const;
-const SCALINGS = [
-  ['', 'No scaling'],
-  ['standard', 'Standard: centre on 0, spread of 1'],
-  ['minmax', 'Min-max: squeeze into 0 to 1'],
-  ['robust', 'Robust: ignores extreme values'],
-  ['maxabs', 'Max-abs: divide by the largest'],
-] as const;
+/** The plain description of an option, then the name of what it runs in the library. */
+const named = (type: 'encode' | 'scale', value: string, label: string): string => {
+  const official = optionName(type, 'method', value);
+  return official ? `${label} · ${official}` : label;
+};
+const ENCODINGS = (
+  [
+    ['onehot', 'A yes-or-no column per value'],
+    ['ordinal', 'A whole number per value (alphabetical order)'],
+    ['frequency', 'How often each value appears'],
+    ['binary', 'Binary digits (few columns)'],
+    ['hashing', 'Hashed into a few columns (no list of values kept)'],
+  ] as const
+).map(([v, label]) => [v, named('encode', v, label)] as const);
+const SCALINGS = (
+  [
+    ['', 'No scaling'],
+    ['standard', 'Standard: centre on 0, spread of 1'],
+    ['minmax', 'Min-max: squeeze into 0 to 1'],
+    ['robust', 'Robust: ignores extreme values'],
+    ['maxabs', 'Max-abs: divide by the largest'],
+    ['yeojohnson', 'Power (Yeo-Johnson): make skewed columns bell-shaped'],
+    ['boxcox', 'Power (Box-Cox): the same, for columns above zero only'],
+    ['quantile_uniform', 'Quantile: spread values evenly from 0 to 1'],
+    ['quantile_normal', 'Quantile: reshape into a bell curve'],
+  ] as const
+).map(([v, label]) => [v, v ? named('scale', v, label) : label] as const);
 
 function edit(
   label: string,

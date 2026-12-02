@@ -102,3 +102,32 @@ describe('conditions and values', () => {
     expect(checkValue(trees, '200')).toMatch(/whole number/);
   });
 });
+
+describe('official library names', () => {
+  const NAMED = [
+    ['impute', 'strategy'],
+    ['encode', 'method'],
+    ['scale', 'method'],
+    ['handle_outliers', 'method'],
+    ['derive_feature', 'kind'],
+    ['select_features', 'method'],
+    ['reduce_dimensions', 'method'],
+    ['split', 'strategy'],
+    ['validate', 'method'],
+  ] as const;
+
+  it('names what every option of the main steps runs, and nothing that is not an option', () => {
+    for (const [type, param] of NAMED) {
+      const spec = nodeSpec(type).params[param];
+      const options = (spec?.options ?? []).map(String);
+      expect(Object.keys(spec?.optionNames ?? {}).sort(), `${type}.${param}`).toEqual(
+        [...options].sort(),
+      );
+    }
+  });
+
+  it('names the library class behind every model', () => {
+    for (const [id, spec] of Object.entries(ALGORITHMS))
+      expect(spec.official, id).toMatch(/^(sklearn|xgboost)\./);
+  });
+});

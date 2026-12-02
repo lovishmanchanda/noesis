@@ -10,8 +10,11 @@ import pandas as pd
 from sklearn import metrics as skm
 from sklearn.base import clone
 from sklearn.cluster import DBSCAN, AgglomerativeClustering, KMeans
-from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
-from sklearn.linear_model import Lasso, LinearRegression, LogisticRegression, Ridge
+from sklearn.ensemble import (
+    AdaBoostClassifier, AdaBoostRegressor, ExtraTreesClassifier, ExtraTreesRegressor,
+    HistGradientBoostingClassifier, HistGradientBoostingRegressor, RandomForestClassifier, RandomForestRegressor,
+)
+from sklearn.linear_model import ElasticNet, Lasso, LinearRegression, LogisticRegression, Ridge
 from sklearn.model_selection import KFold, RepeatedKFold, StratifiedKFold, TimeSeriesSplit
 from sklearn.naive_bayes import GaussianNB
 from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
@@ -23,7 +26,7 @@ from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 from .context import Ctx, Data
 from .training import TRAINERS
 
-NAN_SAFE = {"decision_tree", "random_forest", "gradient_boosting"}
+NAN_SAFE = {"decision_tree", "random_forest", "extra_trees", "gradient_boosting", "hist_gradient_boosting"}
 CLUSTERING = {"kmeans", "dbscan", "hierarchical"}
 DEFAULT_METRICS = {
     "regression": ["rmse", "mae", "r2"],
@@ -44,6 +47,8 @@ def build_estimator(algorithm: str, p: dict[str, Any], ctx: Ctx, early_stopping:
         return Ridge(alpha=p["alpha"])
     if algorithm == "lasso":
         return Lasso(alpha=p["alpha"], max_iter=p["max_iter"])
+    if algorithm == "elastic_net":
+        return ElasticNet(alpha=p["alpha"], l1_ratio=p["l1_ratio"], max_iter=p["max_iter"])
     if algorithm == "logistic_regression":
         penalty = p["penalty"]
         extra: dict[str, Any] = {"class_weight": p["class_weight"]}
@@ -64,6 +69,24 @@ def build_estimator(algorithm: str, p: dict[str, Any], ctx: Ctx, early_stopping:
             n_estimators=p["n_estimators"], max_depth=p["max_depth"], min_samples_leaf=p["min_samples_leaf"],
             max_features=None if p["max_features"] == "all" else p["max_features"], bootstrap=p["bootstrap"],
             n_jobs=jobs, random_state=seed, **kwargs,
+        )
+    if algorithm == "extra_trees":
+        kwargs = {"class_weight": p["class_weight"]} if clf else {}
+        return pick(ExtraTreesClassifier, ExtraTreesRegressor)(
+            n_estimators=p["n_estimators"], max_depth=p["max_depth"], min_samples_leaf=p["min_samples_leaf"],
+            max_features=None if p["max_features"] == "all" else p["max_features"], bootstrap=p["bootstrap"],
+            n_jobs=jobs, random_state=seed, **kwargs,
+        )
+    if algorithm == "adaboost":
+        return pick(AdaBoostClassifier, AdaBoostRegressor)(
+            n_estimators=p["n_estimators"], learning_rate=p["learning_rate"], random_state=seed
+        )
+    if algorithm == "hist_gradient_boosting":
+        kwargs = {"class_weight": p["class_weight"]} if clf else {}
+        return pick(HistGradientBoostingClassifier, HistGradientBoostingRegressor)(
+            max_iter=p["max_iter"], learning_rate=p["learning_rate"], max_depth=p["max_depth"],
+            min_samples_leaf=p["min_samples_leaf"], l2_regularization=p["l2_regularization"],
+            early_stopping=False, random_state=seed, **kwargs,
         )
     if algorithm == "gradient_boosting":
         from xgboost import XGBClassifier, XGBRegressor  # loaded on demand: the browser fetches it only when needed

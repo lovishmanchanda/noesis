@@ -86,6 +86,9 @@ export function ModelScreen() {
                 {m.baseline && <span className="tag">recommended first run</span>}
               </strong>
               <span className="muted">{m.strength}</span>
+              <span className="muted small">
+                Library: <code>{m.official}</code>
+              </span>
               <span className="muted small">Suits: {m.suits}</span>
               <span className="muted small">You will see: {m.watch}</span>
             </button>

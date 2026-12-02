@@ -127,6 +127,57 @@ def test_standard_scaling_is_centred_on_the_training_rows(housing):
     assert parts["train"]["price"].equals(run(housing, SPLIT)[0]["train"]["price"])  # the target is untouched
 
 
+@pytest.mark.parametrize("method", ["yeojohnson", "quantile_uniform", "quantile_normal"])
+def test_power_and_quantile_scalers_learn_from_training_rows_and_run(housing, method):
+    parts, _ = run(housing, SPLIT, ("scale", {"method": method}))
+    for name in ("train", "validation", "test"):
+        assert np.isfinite(parts[name]["area"]).all()
+    if method == "quantile_uniform":
+        assert 0 <= parts["train"]["area"].min() and parts["train"]["area"].max() <= 1
+    if method == "yeojohnson":
+        assert abs(parts["train"]["area"].mean()) < 1e-6  # standardised after the power step
+
+
+def test_box_cox_explains_itself_when_a_column_has_zeros(housing):
+    frame = housing.copy()
+    frame.loc[frame.index[:5], "area"] = 0
+    with pytest.raises(ValueError, match="Box-Cox needs every value above zero"):
+        run(frame, SPLIT, ("scale", {"method": "boxcox", "columns": ["area"]}))
+    parts, _ = run(housing, SPLIT, ("scale", {"method": "boxcox", "columns": ["area"]}))
+    assert np.isfinite(parts["train"]["area"]).all()
+
+
+def test_iterative_imputer_fills_from_the_other_columns_and_refuses_text(housing):
+    parts, _ = run(housing, SPLIT, ("impute", {"columns": ["age", "income", "rooms", "area"], "strategy": "iterative"}))
+    assert parts["train"][["age", "income"]].notna().all().all() and parts["test"]["age"].notna().all()
+    with pytest.raises(ValueError, match="needs numbers"):
+        run(housing, SPLIT, ("impute", {"columns": ["city"], "strategy": "iterative"}))
+
+
+def test_hashing_makes_a_fixed_number_of_columns_and_accepts_unseen_values(housing):
+    parts, _ = run(housing, SPLIT, ("encode", {"columns": ["city"], "method": "hashing", "hashBuckets": 4}))
+    names = [f"city_h{i}" for i in range(4)]
+    assert "city" not in parts["test"].columns and all(n in parts["test"].columns for n in names)
+    assert (parts["train"][names].sum(axis=1) == 1).all()  # one value, one bucket
+
+
+def test_cyclical_makes_a_sine_and_a_cosine(housing):
+    parts, _ = run(housing, ("derive_feature", {"kind": "cyclical", "newName": "age_c", "sourceColumns": ["age"], "period": 100}), SPLIT)
+    frame = parts["train"].dropna(subset=["age"])
+    assert np.allclose(frame["age_c_sin"] ** 2 + frame["age_c_cos"] ** 2, 1.0)
+    assert parts["train"].loc[parts["train"]["age"].isna(), "age_c_sin"].isna().all()  # a missing age stays missing
+
+
+@pytest.mark.parametrize("method", ["mutual_info", "rfe"])
+def test_new_selectors_keep_k_columns(housing, method):
+    steps = (SPLIT, ("impute", {"columns": ["age"]}), ("encode", {"columns": ["city"]}))
+    before, _ = run(housing, *steps)
+    parts, result = run(housing, *steps, ("select_features", {"method": method, "k": 3}))
+    considered = result.ctx.feature_columns(before["train"], numeric_only=True)
+    kept = [c for c in considered if c in parts["train"].columns]
+    assert len(kept) == 3 and len(parts["train"].columns) == len(before["train"].columns) - (len(considered) - 3)
+
+
 @pytest.mark.parametrize("method", ["minmax", "robust", "maxabs"])
 def test_other_scalers_run(housing, method):
     parts, _ = run(housing, SPLIT, ("scale", {"method": method}))

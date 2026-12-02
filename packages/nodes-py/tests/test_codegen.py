@@ -41,6 +41,10 @@ CASES = {
     "mlp": ([("split", {})] + PREP + [("model", {"algorithm": "mlp", "epochs": 30, "hidden_layers": [8]}), ("validate", {"method": "holdout"})], "regression", None),
     "tree-classifier": ([("split", {"strategy": "stratified"})] + PREP + [("model", {"algorithm": "decision_tree", "max_depth": 4}), ("validate", {"method": "holdout"})], "classification", CLASSIFY),
     "logistic": ([("split", {"strategy": "stratified"})] + PREP + [("model", {"algorithm": "logistic_regression"}), ("validate", {"method": "stratified_kfold", "k": 3})], "classification", CLASSIFY),
+    "elastic-net": ([("split", {})] + PREP + [("model", {"algorithm": "elastic_net", "alpha": 0.1, "l1_ratio": 0.3}), ("validate", {"method": "holdout"})], "regression", None),
+    "extra-trees": ([("split", {})] + PREP + [("model", {"algorithm": "extra_trees", "n_estimators": 20, "max_depth": 6}), ("validate", {"method": "holdout"})], "regression", None),
+    "adaboost-classifier": ([("split", {"strategy": "stratified"})] + PREP + [("model", {"algorithm": "adaboost", "n_estimators": 20}), ("validate", {"method": "holdout"})], "classification", CLASSIFY),
+    "hist-boosting-classifier": ([("split", {"strategy": "stratified"})] + PREP + [("model", {"algorithm": "hist_gradient_boosting", "max_iter": 30, "class_weight": "balanced"}), ("validate", {"method": "holdout"})], "classification", CLASSIFY),
     "knn-svm-style": ([("split", {})] + PREP + [("model", {"algorithm": "knn", "n_neighbors": 7}), ("validate", {"method": "holdout"})], "regression", None),
     "data-steps": (
         [("drop_duplicates", {}), ("filter_rows", {"column": "area", "operator": ">", "value": 40}),
@@ -53,6 +57,20 @@ CASES = {
          ("select_features", {"method": "variance"}),
          ("scale", {"method": "robust"}),
          ("model", {"algorithm": "linear_regression"}), ("validate", {"method": "holdout"})], "regression", None),
+    "iterative-hashing-cyclical-mutual-info": (
+        [("split", {}),
+         ("impute", {"columns": ["age", "income", "rooms", "area"], "strategy": "iterative"}),
+         ("derive_feature", {"kind": "cyclical", "newName": "age_cycle", "sourceColumns": ["age"], "period": 80}),
+         ("encode", {"columns": ["city"], "method": "hashing", "hashBuckets": 4}),
+         ("select_features", {"method": "mutual_info", "k": 5}),
+         ("scale", {"method": "quantile_normal"}),
+         ("model", {"algorithm": "ridge"}), ("validate", {"method": "holdout"})], "regression", None),
+    "yeo-johnson-rfe": (
+        [("split", {})] + PREP[:2] + [("select_features", {"method": "rfe", "k": 5}), ("scale", {"method": "yeojohnson"}),
+         ("model", {"algorithm": "linear_regression"}), ("validate", {"method": "holdout"})], "regression", None),
+    "quantile-classifier": (
+        [("split", {"strategy": "stratified"})] + PREP[:2] + [("select_features", {"method": "rfe", "k": 4}), ("scale", {"method": "quantile_uniform"}),
+         ("model", {"algorithm": "logistic_regression"}), ("validate", {"method": "holdout"})], "classification", CLASSIFY),
     "pca-outliers-remove": (
         [("split", {})] + PREP[:2] + [("handle_outliers", {"columns": ["income"], "method": "zscore", "threshold": 3, "action": "remove"}),
          ("scale", {}), ("reduce_dimensions", {"n_components": 4}), ("model", {"algorithm": "ridge"}), ("validate", {"method": "holdout"})], "regression", None),

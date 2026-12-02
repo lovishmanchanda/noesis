@@ -65,6 +65,10 @@ MODEL_IMPORTS = {
     "linear_regression": "from sklearn.linear_model import LinearRegression",
     "ridge": "from sklearn.linear_model import Ridge",
     "lasso": "from sklearn.linear_model import Lasso",
+    "elastic_net": "from sklearn.linear_model import ElasticNet",
+    "extra_trees": "from sklearn.ensemble import ExtraTreesClassifier, ExtraTreesRegressor",
+    "adaboost": "from sklearn.ensemble import AdaBoostClassifier, AdaBoostRegressor",
+    "hist_gradient_boosting": "from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor",
     "logistic_regression": "from sklearn.linear_model import LogisticRegression",
     "decision_tree": "from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor",
     "random_forest": "from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor",
@@ -182,7 +186,12 @@ class Writer:
 
     def impute(self, node: dict, p: dict) -> None:
         fn, strategy, cols = f"impute_{_safe(node['id'])}", p["strategy"], p["columns"]
-        if strategy == "knn":
+        if strategy == "iterative":
+            self.imports.add("from sklearn.experimental import enable_iterative_imputer  # noqa: F401")
+            self.imports.add("from sklearn.impute import IterativeImputer")
+            learn = fill("knn = IterativeImputer(max_iter=10, random_state=0).fit(parts[\"train\"][@cols@])", cols=cols)
+            fillcode = f"    frame[{lit(cols)}] = knn.transform(frame[{lit(cols)}])"
+        elif strategy == "knn":
             self.imports.add("from sklearn.impute import KNNImputer")
             learn = fill("knn = KNNImputer(n_neighbors=@k@).fit(parts[\"train\"][@cols@])", k=p["knnNeighbors"], cols=cols)
             fillcode = f"    frame[{lit(cols)}] = knn.transform(frame[{lit(cols)}])"
@@ -218,6 +227,15 @@ class Writer:
 
     def encode(self, node: dict, p: dict) -> None:
         fn, method, cols = f"encode_{_safe(node['id'])}", p["method"], p["columns"]
+        if method == "hashing":
+            self.imports.add("from sklearn.feature_extraction import FeatureHasher")
+            self.add("Turn categories into numbers (hashing)", "Hashes each value into a fixed number of columns. Nothing is learned from the data.",
+                     fill("ENCODE_COLUMNS = @cols@\n\n\ndef @fn@(frame, part):\n    frame = frame.copy()\n    for c in ENCODE_COLUMNS:\n"
+                          "        hashed = FeatureHasher(n_features=@n@, input_type=\"string\", alternate_sign=False).transform([[str(v)] for v in frame[c]]).toarray()\n"
+                          "        new = {f\"{c}_h{i}\": hashed[:, i].astype(\"float64\") for i in range(@n@)}\n"
+                          "        frame = frame.drop(columns=[c]).assign(**new)\n    return frame\n\n\n@apply@",
+                          cols=cols, fn=fn, n=p["hashBuckets"], apply=self.apply(fn, True)))
+            return
         learn = fill(
             "ENCODE_COLUMNS = @cols@\nkept, has_other, freq = {}, {}, {}\nfor c in ENCODE_COLUMNS:\n"
             "    counts = parts[\"train\"][c].value_counts(dropna=True)\n    keep = list(counts.index[:@limit@]) if @limit@ else list(counts.index)\n"
@@ -250,8 +268,11 @@ class Writer:
     def scale(self, node: dict, p: dict) -> None:
         fn, method = f"scale_{_safe(node['id'])}", p["method"]
         cls = {"standard": "StandardScaler()", "minmax": f"MinMaxScaler(feature_range={lit(tuple(p.get('featureRange') or (0, 1)))})",
-               "robust": "RobustScaler()"}.get(method, "MaxAbsScaler()")
-        self.imports.add("from sklearn.preprocessing import MaxAbsScaler, MinMaxScaler, RobustScaler, StandardScaler")
+               "robust": "RobustScaler()", "yeojohnson": 'PowerTransformer(method="yeo-johnson")', "boxcox": 'PowerTransformer(method="box-cox")',
+               "quantile_uniform": 'QuantileTransformer(output_distribution="uniform", n_quantiles=min(1000, len(parts["train"])), random_state=0)',
+               "quantile_normal": 'QuantileTransformer(output_distribution="normal", n_quantiles=min(1000, len(parts["train"])), random_state=0)',
+               }.get(method, "MaxAbsScaler()")
+        self.imports.add("from sklearn.preprocessing import MaxAbsScaler, MinMaxScaler, PowerTransformer, QuantileTransformer, RobustScaler, StandardScaler")
         self.add(f"Scale numbers ({method})", "Learns the scaling from the training rows only.",
                  fill("SCALE_COLUMNS = @cols@\nscaler = @cls@.fit(parts[\"train\"][SCALE_COLUMNS])\n\n\ndef @fn@(frame, part):\n    frame = frame.copy()\n"
                       "    frame[SCALE_COLUMNS] = scaler.transform(frame[SCALE_COLUMNS]).astype(\"float64\")\n    return frame\n\n\n@apply@",
@@ -270,6 +291,14 @@ class Writer:
             if method == "kbest":
                 self.imports.add("from sklearn.feature_selection import SelectKBest, f_classif, f_regression")
                 body = x + f"chooser = SelectKBest({'f_classif' if clf else 'f_regression'}, k=min({lit(p['k'])}, len(cols))).fit(x, y)\nkeep = set(np.array(cols)[chooser.get_support()])\ndrop = [c for c in cols if c not in keep]"
+            elif method == "mutual_info":
+                self.imports.add("from sklearn.feature_selection import SelectKBest, mutual_info_classif, mutual_info_regression")
+                base = "mutual_info_classif" if clf else "mutual_info_regression"
+                body = x + f"chooser = SelectKBest(lambda a, b: {base}(a, b, random_state=SEED), k=min({lit(p['k'])}, len(cols))).fit(x, y)\nkeep = set(np.array(cols)[chooser.get_support()])\ndrop = [c for c in cols if c not in keep]"
+            elif method == "rfe":
+                self.imports.add("from sklearn.feature_selection import RFE")
+                self.imports.add("from sklearn.linear_model import LogisticRegression, Ridge")
+                body = x + f"chooser = RFE({'LogisticRegression(max_iter=1000)' if clf else 'Ridge()'}, n_features_to_select=min({lit(p['k'])}, len(cols))).fit(x, y)\nkeep = set(np.array(cols)[chooser.get_support()])\ndrop = [c for c in cols if c not in keep]"
             else:
                 self.imports.add("from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor")
                 limit = "forest.feature_importances_.mean()" if p["importanceThreshold"] is None else lit(p["importanceThreshold"])
@@ -303,6 +332,13 @@ class Writer:
             value = f"{a} - {b}"
         elif kind == "product":
             value = f"{a} * {b}"
+        elif kind == "cyclical":
+            period = lit(p["period"])
+            self.add(f"New columns {name}_sin and {name}_cos", f"Turns {sources[0]} into a point on a circle of length {p['period']}, so the end of the cycle sits next to its start.",
+                     f"def {fn}(frame, part=None):\n    angle = 2 * np.pi * frame[{lit(sources[0])}] / {period}\n"
+                     f"    return frame.assign(**{{{lit(name + '_sin')}: np.sin(angle).astype(\"float64\"), {lit(name + '_cos')}: np.cos(angle).astype(\"float64\")}})\n\n\n"
+                     + (f"parts = apply_all(parts, {fn})" if self.split_done else f"df = {fn}(df)"))
+            return
         elif kind == "log":
             value = f"np.log({a}.where({a} > 0))"
         elif kind == "polynomial":
@@ -324,6 +360,7 @@ class Writer:
             "linear_regression": f"LinearRegression(fit_intercept={lit(p.get('fit_intercept'))})",
             "ridge": f"Ridge(alpha={lit(p.get('alpha'))})",
             "lasso": f"Lasso(alpha={lit(p.get('alpha'))}, max_iter={lit(p.get('max_iter'))})",
+            "elastic_net": f"ElasticNet(alpha={lit(p.get('alpha'))}, l1_ratio={lit(p.get('l1_ratio'))}, max_iter={lit(p.get('max_iter'))})",
         }
         if algorithm in pairs:
             return pairs[algorithm]
@@ -342,6 +379,19 @@ class Writer:
             features = None if p["max_features"] == "all" else p["max_features"]
             return (f"{pick('RandomForestClassifier', 'RandomForestRegressor')}(n_estimators={lit(p['n_estimators'])}, max_depth={lit(p['max_depth'])}, "
                     f"min_samples_leaf={lit(p['min_samples_leaf'])}, max_features={lit(features)}, bootstrap={lit(p['bootstrap'])}, n_jobs=1, random_state=SEED{extra})")
+        if algorithm == "extra_trees":
+            extra = f", class_weight={lit(p['class_weight'])}" if clf else ""
+            features = None if p["max_features"] == "all" else p["max_features"]
+            return (f"{pick('ExtraTreesClassifier', 'ExtraTreesRegressor')}(n_estimators={lit(p['n_estimators'])}, max_depth={lit(p['max_depth'])}, "
+                    f"min_samples_leaf={lit(p['min_samples_leaf'])}, max_features={lit(features)}, bootstrap={lit(p['bootstrap'])}, n_jobs=1, random_state=SEED{extra})")
+        if algorithm == "adaboost":
+            return (f"{pick('AdaBoostClassifier', 'AdaBoostRegressor')}(n_estimators={lit(p['n_estimators'])}, "
+                    f"learning_rate={lit(p['learning_rate'])}, random_state=SEED)")
+        if algorithm == "hist_gradient_boosting":
+            extra = f", class_weight={lit(p['class_weight'])}" if clf else ""
+            return (f"{pick('HistGradientBoostingClassifier', 'HistGradientBoostingRegressor')}(max_iter={lit(p['max_iter'])}, learning_rate={lit(p['learning_rate'])}, "
+                    f"max_depth={lit(p['max_depth'])}, min_samples_leaf={lit(p['min_samples_leaf'])}, l2_regularization={lit(p['l2_regularization'])}, "
+                    f"early_stopping=False, random_state=SEED{extra})")
         if algorithm == "gradient_boosting":
             return (f"{pick('XGBClassifier', 'XGBRegressor')}(n_estimators={lit(p['n_estimators'])}, learning_rate={lit(p['learning_rate'])}, max_depth={lit(p['max_depth'])}, "
                     f"subsample={lit(p['subsample'])}, tree_method=\"hist\", n_jobs=1, random_state=SEED, early_stopping_rounds=stop)")

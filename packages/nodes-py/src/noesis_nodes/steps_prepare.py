@@ -34,11 +34,11 @@ class Imputer:
     def __init__(self, p: dict[str, Any]):
         self.p = p
         self.fill: dict[str, Any] = {}
-        self.knn: Any = None
+        self.knn: Any = None  # a KNNImputer or an IterativeImputer: both fill several columns at once
 
     def fit(self, train: pd.DataFrame) -> "Imputer":
         strategy, columns = self.p["strategy"], self.p["columns"]
-        if strategy in ("mean", "median", "knn"):
+        if strategy in ("mean", "median", "knn", "iterative"):
             bad = [c for c in columns if not _numeric(train, c)]
             if bad:
                 raise ValueError(f"impute: '{strategy}' needs numbers, but {bad} are not numeric")
@@ -46,6 +46,12 @@ class Imputer:
             from sklearn.impute import KNNImputer
 
             self.knn = KNNImputer(n_neighbors=self.p["knnNeighbors"]).fit(train[columns])
+            return self
+        if strategy == "iterative":
+            from sklearn.experimental import enable_iterative_imputer  # noqa: F401
+            from sklearn.impute import IterativeImputer
+
+            self.knn = IterativeImputer(max_iter=10, random_state=0).fit(train[columns])
             return self
         for c in columns:
             series = train[c]
@@ -136,10 +142,24 @@ class Encoder:
                 raise ValueError(f"encode: '{c}' has values not seen in the training rows: {sorted(map(str, unseen))[:5]}")
         return series.map(lambda v: v if pd.isna(v) or v in known else OTHER)
 
+    def _hashed(self, frame: pd.DataFrame, c: str) -> pd.DataFrame:
+        """Hashes each value into a fixed number of columns. Nothing is learned, so unseen values just work."""
+        from sklearn.feature_extraction import FeatureHasher
+
+        buckets = self.p["hashBuckets"]
+        hashed = FeatureHasher(n_features=buckets, input_type="string", alternate_sign=False).transform(
+            [[str(v)] for v in frame[c]]
+        ).toarray()
+        new = {f"{c}_h{i}": hashed[:, i].astype("float64") for i in range(buckets)}
+        return frame.drop(columns=[c]).assign(**new)
+
     def transform(self, frame: pd.DataFrame, part: str) -> pd.DataFrame:
         out = frame.copy()
         method = self.p["method"]
         for c in self.p["columns"]:
+            if method == "hashing":
+                out = self._hashed(out, c)
+                continue
             mapped = self._mapped(out[c], c)
             cats = self.kept[c] + ([OTHER] if self.has_other[c] else [])
             new: dict[str, pd.Series] = {}
@@ -164,7 +184,9 @@ class Encoder:
 # --- scale ----------------------------------------------------------------------------------
 class Scaler:
     def __init__(self, p: dict[str, Any], columns: list[str]):
-        from sklearn.preprocessing import MaxAbsScaler, MinMaxScaler, RobustScaler, StandardScaler
+        from sklearn.preprocessing import (
+            MaxAbsScaler, MinMaxScaler, PowerTransformer, QuantileTransformer, RobustScaler, StandardScaler,
+        )
 
         self.p, self.columns = p, columns
         method = p["method"]
@@ -172,10 +194,20 @@ class Scaler:
             StandardScaler() if method == "standard"
             else MinMaxScaler(feature_range=tuple(p["featureRange"])) if method == "minmax"
             else RobustScaler() if method == "robust"
+            else PowerTransformer(method="yeo-johnson") if method == "yeojohnson"
+            else PowerTransformer(method="box-cox") if method == "boxcox"
+            else QuantileTransformer(output_distribution="uniform", random_state=0) if method == "quantile_uniform"
+            else QuantileTransformer(output_distribution="normal", random_state=0) if method == "quantile_normal"
             else MaxAbsScaler()
         )
 
     def fit(self, train: pd.DataFrame) -> "Scaler":
+        if self.p["method"] == "boxcox":
+            bad = [c for c in self.columns if (train[c].dropna() <= 0).any()]
+            if bad:
+                raise ValueError(f"scale: Box-Cox needs every value above zero, but {bad} have zeros or negatives. Use Yeo-Johnson instead")
+        if self.p["method"].startswith("quantile"):  # never ask for more quantiles than there are rows
+            self.scaler.set_params(n_quantiles=max(1, min(1000, len(train))))
         self.scaler.fit(train[self.columns])
         return self
 
@@ -200,7 +232,9 @@ class Selector(_Picklable):
 
     def fit(self, train: pd.DataFrame) -> "Selector":
         from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
-        from sklearn.feature_selection import SelectKBest, f_classif, f_regression
+        from sklearn.feature_selection import (
+            RFE, SelectKBest, f_classif, f_regression, mutual_info_classif, mutual_info_regression,
+        )
 
         cols = self.ctx.feature_columns(train, numeric_only=True)
         method = self.p["method"]
@@ -216,8 +250,19 @@ class Selector(_Picklable):
             x = train[cols].fillna(train[cols].median())
             y = train[self.ctx.target]
             classification = self.ctx.task == "classification"
-            if method == "kbest":
-                chooser = SelectKBest(f_classif if classification else f_regression, k=min(self.p["k"], len(cols))).fit(x, y)
+            if method in ("kbest", "mutual_info"):
+                if method == "kbest":
+                    score = f_classif if classification else f_regression
+                else:
+                    base = mutual_info_classif if classification else mutual_info_regression
+                    score = lambda a, b: base(a, b, random_state=self.ctx.seed)  # noqa: E731
+                chooser = SelectKBest(score, k=min(self.p["k"], len(cols))).fit(x, y)
+                keep = set(np.array(cols)[chooser.get_support()])
+            elif method == "rfe":
+                from sklearn.linear_model import LogisticRegression, Ridge
+
+                estimator = LogisticRegression(max_iter=1000) if classification else Ridge()
+                chooser = RFE(estimator, n_features_to_select=min(self.p["k"], len(cols))).fit(x, y)
                 keep = set(np.array(cols)[chooser.get_support()])
             else:
                 forest = (RandomForestClassifier if classification else RandomForestRegressor)(
@@ -328,6 +373,9 @@ class Deriver(_Picklable):
             if b is None:
                 raise ValueError(f"derive_feature: '{kind}' needs two source columns")
             value = a / b.where(b != 0) if kind == "ratio" else a - b if kind == "difference" else a * b
+        elif kind == "cyclical":
+            angle = 2 * np.pi * a / p["period"]
+            return frame.assign(**{f"{name}_sin": np.sin(angle).astype("float64"), f"{name}_cos": np.cos(angle).astype("float64")})
         elif kind == "log":
             value = np.log(a.where(a > 0))
         elif kind == "polynomial":

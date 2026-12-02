@@ -10,7 +10,14 @@ import type {
   SuggestionAction,
 } from './types';
 
-export const TREE_MODELS = ['decision_tree', 'random_forest', 'gradient_boosting'] as const;
+export const TREE_MODELS = [
+  'decision_tree',
+  'random_forest',
+  'extra_trees',
+  'gradient_boosting',
+  'hist_gradient_boosting',
+  'adaboost',
+] as const;
 /** Models whose results change when columns have very different ranges. */
 /**
  * Models whose result changes with the size of the numbers. Plain linear regression is not among
@@ -19,6 +26,7 @@ export const TREE_MODELS = ['decision_tree', 'random_forest', 'gradient_boosting
 export const SCALE_SENSITIVE = [
   'ridge',
   'lasso',
+  'elastic_net',
   'logistic_regression',
   'knn',
   'svm',
@@ -31,6 +39,10 @@ const NAMES: Record<string, string> = {
   linear_regression: 'linear regression',
   ridge: 'ridge regression',
   lasso: 'lasso regression',
+  elastic_net: 'elastic net regression',
+  extra_trees: 'extra trees',
+  adaboost: 'AdaBoost',
+  hist_gradient_boosting: 'histogram gradient boosting',
   logistic_regression: 'logistic regression',
   decision_tree: 'decision tree',
   random_forest: 'random forest',

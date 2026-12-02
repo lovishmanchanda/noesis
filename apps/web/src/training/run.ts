@@ -1,3 +1,4 @@
+import { modelName } from '../pipeline/models';
 import { CancelledError } from '@noesis/engine-client';
 import { paramSpecs } from '@noesis/registry';
 import { nodeHashes } from '@noesis/schema';
@@ -45,8 +46,15 @@ export function preflight(): { guard: Guard; problem: string | null } {
   const depth = setting('max_depth');
   const guard = memoryGuard(rows, columns, algorithm, {
     ...(epochs !== undefined ? { epochs } : {}),
-    ...(algorithm === 'random_forest' && trees !== undefined ? { trees } : {}),
-    ...(algorithm === 'gradient_boosting' && trees !== undefined ? { rounds: trees } : {}),
+    ...((algorithm === 'random_forest' || algorithm === 'extra_trees') && trees !== undefined
+      ? { trees }
+      : {}),
+    ...((algorithm === 'gradient_boosting' || algorithm === 'adaboost') && trees !== undefined
+      ? { rounds: trees }
+      : {}),
+    ...(algorithm === 'hist_gradient_boosting' && setting('max_iter') !== undefined
+      ? { rounds: setting('max_iter') as number }
+      : {}),
     ...(algorithm === 'gradient_boosting' && depth !== undefined ? { depth } : {}),
     ...(project.validation.method !== 'holdout' ? { folds: project.validation.k } : {}),
   });
@@ -96,7 +104,7 @@ export async function startTraining(label?: string): Promise<RunRecord> {
     dataset: { name: project.dataset?.name ?? '', fingerprint: await getDataKey(), rows },
     primaryMetric: pipeline.task.primaryMetric,
     vizLevel: viz,
-    label: label ?? `${project.model?.algorithm.replaceAll('_', ' ') ?? 'model'} #${number}`,
+    label: label ?? `${project.model ? modelName(project.model.algorithm) : 'model'} #${number}`,
   });
   beginRun(runId, viz);
   await saveRun(started);

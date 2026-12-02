@@ -53,6 +53,10 @@ describe('the model catalogue', () => {
       'svm',
       'naive_bayes',
       'mlp',
+      'elastic_net',
+      'extra_trees',
+      'adaboost',
+      'hist_gradient_boosting',
     ])
       expect(offered.has(id), id).toBe(true);
     expect(modelsFor('number').map((m) => m.id)).not.toContain('naive_bayes');

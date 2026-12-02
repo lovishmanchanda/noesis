@@ -40,6 +40,8 @@ export interface ParamSpec {
   level: 'basic' | 'advanced';
   label: string;
   help: string;
+  /** The official name of what each option runs, in the library it comes from (for example StandardScaler). */
+  optionNames?: Record<string, string>;
   /** Default search range for tuning (model settings only). */
   tune?: { range: [number, number]; scale?: 'log' };
 }
@@ -51,6 +53,8 @@ export interface NodeSpec {
 
 export interface AlgorithmSpec {
   label: string;
+  /** The class in the library this model comes from. */
+  official?: string;
   tasks: TaskType[];
   params: Record<string, ParamSpec>;
 }
@@ -71,6 +75,11 @@ export function nodeSpec(type: NodeType): NodeSpec {
   const spec = registry.nodes[type];
   if (!spec) throw new Error(`No parameter definitions for node type ${type}`);
   return spec;
+}
+
+/** The official library name of one option of a step, or undefined when it has none. */
+export function optionName(type: NodeType, param: string, option: unknown): string | undefined {
+  return registry.nodes[type]?.params[param]?.optionNames?.[String(option)];
 }
 
 /** Algorithms that can run a task. */

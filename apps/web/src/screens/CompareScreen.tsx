@@ -1,3 +1,4 @@
+import { modelName } from '../pipeline/models';
 import { useEffect, useMemo, useState } from 'react';
 import { LineChart } from '../components/train/CurveChart';
 import { Notice } from '../components/ui';
@@ -181,7 +182,7 @@ export function CompareScreen() {
                       )}
                       {r === best && <span className="tag good">best</span>}
                     </td>
-                    <td>{r.algorithm.replaceAll('_', ' ')}</td>
+                    <td>{modelName(r.algorithm)}</td>
                     <td className="strong">{formatScore(validationScore(r))}</td>
                     <td className="muted">{formatScore(trainScore(r))}</td>
                     <td className="muted">{(r.durationMs / 1000).toFixed(1)} s</td>
