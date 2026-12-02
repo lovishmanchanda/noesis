@@ -86,9 +86,20 @@ class OutlierBounds:
     def __init__(self, p: dict[str, Any]):
         self.p = p
         self.bounds: dict[str, tuple[float, float]] = {}
+        self.forest: Any = None
 
     def fit(self, train: pd.DataFrame) -> "OutlierBounds":
-        method, t = self.p["method"], self.p["threshold"]
+        method, t = self.p["method"], self.p.get("threshold")
+        if method == "isolation_forest":
+            from sklearn.ensemble import IsolationForest
+
+            if self.p["action"] == "clip":
+                raise ValueError("handle_outliers: the isolation forest judges rows, not ranges, so it can flag or remove rows but not clip them")
+            columns = self.p["columns"]
+            if train[columns].isna().any().any():
+                raise ValueError("handle_outliers: the isolation forest needs no empty cells. Fill the missing values first")
+            self.forest = IsolationForest(contamination=self.p["contamination"], random_state=0).fit(train[columns])
+            return self
         for c in self.p["columns"]:
             s = train[c].dropna()
             if method == "iqr":
@@ -103,6 +114,13 @@ class OutlierBounds:
 
     def transform(self, frame: pd.DataFrame, part: str) -> pd.DataFrame:
         out = frame.copy()
+        if self.forest is not None:
+            unusual = pd.Series(self.forest.predict(out[self.p["columns"]]) == -1, index=out.index)
+            if self.p["action"] == "flag":
+                out["outlier_isolation"] = unusual.astype("int8")
+            elif part == "train":  # remove: only from the training rows, never from validation or test
+                out = out[~unusual].reset_index(drop=True)
+            return out
         outside = pd.DataFrame({c: (out[c] < lo) | (out[c] > hi) for c, (lo, hi) in self.bounds.items()}, index=out.index)
         action = self.p["action"]
         if action == "clip":
@@ -118,13 +136,47 @@ class OutlierBounds:
 
 # --- encode ---------------------------------------------------------------------------------
 class Encoder:
-    def __init__(self, p: dict[str, Any]):
+    def __init__(self, p: dict[str, Any], target: str | None = None, seed: int = 0):
         self.p = p
+        self.target, self.seed = target, seed
+        self.vectorizers: dict[str, Any] = {}
+        self.target_encoder: Any = None
+        self.train_encoded: np.ndarray | None = None
         self.kept: dict[str, list[Any]] = {}
         self.has_other: dict[str, bool] = {}
         self.freq: dict[str, dict[Any, float]] = {}
 
+    def _fit_target(self, train: pd.DataFrame) -> None:
+        """Target encoding. Each training row is encoded from the other folds (cross-fitting), so its own
+        answer never reaches its own encoding; new rows use what the whole training part gives."""
+        from sklearn.preprocessing import TargetEncoder
+
+        if self.target is None or self.target not in train.columns:
+            raise ValueError("encode: target encoding needs a target column")
+        y = train[self.target]
+        if y.isna().any():
+            raise ValueError("encode: target encoding needs a target with no empty cells. Remove the rows with no target first")
+        columns = self.p["columns"]
+        smooth = "auto" if self.p["smooth"] is None else float(self.p["smooth"])
+        self.target_encoder = TargetEncoder(smooth=smooth, cv=self.p["cv"], shuffle=True, random_state=self.seed)
+        self.train_encoded = self.target_encoder.fit_transform(train[columns], y)
+
+    def _target_columns(self, values: np.ndarray) -> dict[str, np.ndarray]:
+        names = [str(n) for n in self.target_encoder.get_feature_names_out()]
+        if len(names) == len(self.p["columns"]):
+            names = list(self.p["columns"])  # a number or two classes: one column each, same name
+        return {n: values[:, i].astype("float64") for i, n in enumerate(names)}
+
     def fit(self, train: pd.DataFrame) -> "Encoder":
+        if self.p["method"] == "target":
+            self._fit_target(train)
+            return self
+        if self.p["method"] == "tfidf":
+            from sklearn.feature_extraction.text import TfidfVectorizer
+
+            for c in self.p["columns"]:
+                self.vectorizers[c] = TfidfVectorizer(max_features=self.p["tfidfFeatures"], ngram_range=(1, 2)).fit(train[c].fillna("").astype(str))
+            return self
         limit = self.p["maxCategories"]
         for c in self.p["columns"]:
             counts = train[c].value_counts(dropna=True)
@@ -156,6 +208,21 @@ class Encoder:
     def transform(self, frame: pd.DataFrame, part: str) -> pd.DataFrame:
         out = frame.copy()
         method = self.p["method"]
+        if method == "tfidf":
+            for c in self.p["columns"]:
+                vectorizer = self.vectorizers[c]
+                matrix = vectorizer.transform(out[c].fillna("").astype(str)).toarray()
+                words = {f"{c}_tfidf_{w}": matrix[:, i].astype("float64") for i, w in enumerate(vectorizer.get_feature_names_out())}
+                out = out.drop(columns=[c]).assign(**words)
+            return out
+        if method == "target":
+            if part == "train":
+                if self.train_encoded is None or len(frame) != len(self.train_encoded):
+                    raise ValueError("encode: the training rows changed after target encoding learned from them")
+                values = self.train_encoded
+            else:
+                values = self.target_encoder.transform(frame[self.p["columns"]])
+            return out.drop(columns=self.p["columns"]).assign(**self._target_columns(values))
         for c in self.p["columns"]:
             if method == "hashing":
                 out = self._hashed(out, c)
@@ -324,7 +391,7 @@ def handle_outliers(data: Data, p: dict[str, Any], ctx: Ctx, node_id: str) -> Da
 
 def encode(data: Data, p: dict[str, Any], ctx: Ctx, node_id: str) -> Data:
     _check_columns(data.fit_frame("encode"), p["columns"], ctx, "encode")
-    return _learned(data, "encode", node_id, ctx, Encoder(p))
+    return _learned(data, "encode", node_id, ctx, Encoder(p, ctx.target, ctx.seed))
 
 
 def scale(data: Data, p: dict[str, Any], ctx: Ctx, node_id: str) -> Data:
@@ -373,6 +440,10 @@ class Deriver(_Picklable):
             if b is None:
                 raise ValueError(f"derive_feature: '{kind}' needs two source columns")
             value = a / b.where(b != 0) if kind == "ratio" else a - b if kind == "difference" else a * b
+        elif kind == "lag":
+            value = a.shift(p["periods"])
+        elif kind == "rolling_mean":
+            value = a.shift(1).rolling(p["window"], min_periods=1).mean()
         elif kind == "cyclical":
             angle = 2 * np.pi * a / p["period"]
             return frame.assign(**{f"{name}_sin": np.sin(angle).astype("float64"), f"{name}_cos": np.cos(angle).astype("float64")})

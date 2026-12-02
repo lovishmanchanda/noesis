@@ -212,6 +212,18 @@ class Writer:
 
     def handle_outliers(self, node: dict, p: dict) -> None:
         fn, method, cols = f"outliers_{_safe(node['id'])}", p["method"], p["columns"]
+        action = p["action"]
+        if method == "isolation_forest":
+            if action == "clip":
+                raise ValueError("E_INVALID_PARAM: the isolation forest can flag or remove rows, not clip them")
+            self.imports.add("from sklearn.ensemble import IsolationForest")
+            keep = ("    frame[\"outlier_isolation\"] = unusual.astype(\"int8\")" if action == "flag"
+                    else "    if part == \"train\":  # only training rows are removed\n        frame = frame[~unusual].reset_index(drop=True)")
+            self.add(f"Handle outliers (isolation forest, {action})", "Learns which rows look unusual from the training rows only.",
+                     f"OUTLIER_COLUMNS = {lit(cols)}\nforest = IsolationForest(contamination={lit(p['contamination'])}, random_state=0).fit(parts[\"train\"][OUTLIER_COLUMNS])\n\n\n"
+                     f"def {fn}(frame, part):\n    frame = frame.copy()\n    unusual = pd.Series(forest.predict(frame[OUTLIER_COLUMNS]) == -1, index=frame.index)\n"
+                     f"{keep}\n    return frame\n\n\n{self.apply(fn, True)}")
+            return
         if method == "iqr":
             bound = "q1, q3 = s.quantile(0.25), s.quantile(0.75)\n    bounds[c] = (q1 - T * (q3 - q1), q3 + T * (q3 - q1))"
         elif method == "zscore":
@@ -231,6 +243,28 @@ class Writer:
 
     def encode(self, node: dict, p: dict) -> None:
         fn, method, cols = f"encode_{_safe(node['id'])}", p["method"], p["columns"]
+        if method == "tfidf":
+            self.imports.add("from sklearn.feature_extraction.text import TfidfVectorizer")
+            self.add("Turn text into numbers (TF-IDF)", "Keeps the most common words and word pairs of the training rows, one number column each.",
+                     fill("ENCODE_COLUMNS = @cols@\nvectorizers = {c: TfidfVectorizer(max_features=@n@, ngram_range=(1, 2)).fit(parts[\"train\"][c].fillna(\"\").astype(str)) for c in ENCODE_COLUMNS}\n\n\n"
+                          "def @fn@(frame, part):\n    frame = frame.copy()\n    for c in ENCODE_COLUMNS:\n        vectorizer = vectorizers[c]\n"
+                          "        matrix = vectorizer.transform(frame[c].fillna(\"\").astype(str)).toarray()\n"
+                          "        words = {f\"{c}_tfidf_{w}\": matrix[:, i].astype(\"float64\") for i, w in enumerate(vectorizer.get_feature_names_out())}\n"
+                          "        frame = frame.drop(columns=[c]).assign(**words)\n    return frame\n\n\n@apply@",
+                          cols=cols, n=p["tfidfFeatures"], fn=fn, apply=self.apply(fn, True)))
+            return
+        if method == "target":
+            self.imports.add("from sklearn.preprocessing import TargetEncoder")
+            smooth = "auto" if p["smooth"] is None else float(p["smooth"])
+            self.add("Turn categories into numbers (target encoding)",
+                     "Each value becomes the average answer of the training rows that have it. Training rows are encoded from the other folds, so a row's own answer never reaches its own value.",
+                     fill("ENCODE_COLUMNS = @cols@\nte = TargetEncoder(smooth=@smooth@, cv=@cv@, shuffle=True, random_state=SEED)\n"
+                          "train_encoded = te.fit_transform(parts[\"train\"][ENCODE_COLUMNS], parts[\"train\"][TARGET])\n"
+                          "te_names = list(ENCODE_COLUMNS) if len(te.get_feature_names_out()) == len(ENCODE_COLUMNS) else [str(n) for n in te.get_feature_names_out()]\n\n\n"
+                          "def @fn@(frame, part):\n    values = train_encoded if part == \"train\" else te.transform(frame[ENCODE_COLUMNS])\n"
+                          "    frame = frame.drop(columns=ENCODE_COLUMNS)\n    return frame.assign(**{n: values[:, i].astype(\"float64\") for i, n in enumerate(te_names)})\n\n\n@apply@",
+                          cols=cols, smooth=lit(smooth), cv=p["cv"], fn=fn, apply=self.apply(fn, True)))
+            return
         if method == "hashing":
             self.imports.add("from sklearn.feature_extraction import FeatureHasher")
             self.add("Turn categories into numbers (hashing)", "Hashes each value into a fixed number of columns. Nothing is learned from the data.",
@@ -345,6 +379,10 @@ class Writer:
             return
         elif kind == "log":
             value = f"np.log({a}.where({a} > 0))"
+        elif kind == "lag":
+            value = f"{a}.shift({lit(p['periods'])})"
+        elif kind == "rolling_mean":
+            value = f"{a}.shift(1).rolling({lit(p['window'])}, min_periods=1).mean()"
         elif kind == "polynomial":
             value = f"{a} ** {lit(p['degree'])}"
         else:

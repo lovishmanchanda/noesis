@@ -6,6 +6,8 @@ import { TYPE_LABEL } from '../components/ColumnTable';
 import { setColumnStep, stepFor } from '../pipeline/prepare';
 import { useProject } from '../state/project';
 import { requestRun, useRun } from '../state/run';
+import { UnusualRows } from '../components/UnusualRows';
+import { useUi } from '../state/ui';
 import { applyAction, recordEdit, useSuggestions } from '../state/suggestions';
 import { featureColumns, trainProfileOf, unfilled } from './shared';
 
@@ -45,6 +47,7 @@ function edit(
 
 export function MissingScreen() {
   const project = useProject();
+  const mode = useUi((u) => u.mode);
   const running = useRun((r) => r.running);
   const runError = useRun((r) => r.error);
   const suggestions = useSuggestions();
@@ -220,6 +223,9 @@ export function MissingScreen() {
           </tbody>
         </table>
       </div>
+      {mode === 'expert' && (
+        <UnusualRows numeric={features.filter(isNumber).map((c) => c.name)} disabled={running} />
+      )}
       <StepList types={['impute', 'handle_outliers']} />
     </div>
   );

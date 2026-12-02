@@ -77,6 +77,38 @@ export function setColumnStep(
   return next;
 }
 
+/**
+ * Chooses the scaling of one number column, in a project that may scale everything the same way.
+ * When one step scales every column, it is first split into one choice per column, so a column
+ * can differ without being scaled twice. A null method leaves the column unscaled.
+ */
+export function setScaleColumn(
+  prepare: PrepareStep[],
+  column: string,
+  method: string | null,
+  numeric: string[],
+): PrepareStep[] {
+  let next = prepare;
+  const whole = next.find((s) => s.type === 'scale' && columnsOf(s).length === 0);
+  if (whole) {
+    const values = plain(whole);
+    next = next.filter((s) => s !== whole);
+    for (const c of numeric) next = setColumnStep(next, 'scale', c, values, 'user');
+  }
+  return setColumnStep(next, 'scale', column, method === null ? null : { method }, 'user');
+}
+
+/** The scaling each number column gets: a method name, or null when it is left alone. */
+export function scaleOf(prepare: PrepareStep[], column: string, numeric: string[]): string | null {
+  for (const s of prepare) {
+    if (s.type !== 'scale') continue;
+    const listed = columnsOf(s);
+    if (listed.length === 0 ? numeric.includes(column) : listed.includes(column))
+      return String(s.params['method']?.value ?? 'standard');
+  }
+  return null;
+}
+
 /** Sets a step that applies to every column (scaling) or removes it. */
 export function setWholeStep(
   prepare: PrepareStep[],

@@ -95,6 +95,23 @@ CASES = {
     "quantile-classifier": (
         [("split", {"strategy": "stratified"})] + PREP[:2] + [("select_features", {"method": "rfe", "k": 4}), ("scale", {"method": "quantile_uniform"}),
          ("model", {"algorithm": "logistic_regression"}), ("validate", {"method": "holdout"})], "classification", CLASSIFY),
+    "target-encoding-regression": (
+        [("split", {})] + PREP[:1] + [("impute", {"columns": ["age"]}), ("encode", {"columns": ["city"], "method": "target", "smooth": 5, "cv": 4}), ("scale", {}),
+         ("model", {"algorithm": "ridge"}), ("validate", {"method": "holdout"})], "regression", None),
+    "target-encoding-classifier": (
+        [("split", {"strategy": "stratified"})] + PREP[:1] + [("impute", {"columns": ["age"]}), ("encode", {"columns": ["city"], "method": "target"}), ("scale", {}),
+         ("model", {"algorithm": "logistic_regression"}), ("validate", {"method": "holdout"})], "classification", CLASSIFY),
+    "isolation-forest-remove-and-lag-rolling": (
+        [("split", {}), ("impute", {"columns": ["age", "income", "rooms", "area"], "strategy": "median"}),
+         ("handle_outliers", {"columns": ["income", "rooms", "area"], "method": "isolation_forest", "contamination": 0.1, "action": "remove"}),
+         ("derive_feature", {"kind": "lag", "newName": "income_before", "sourceColumns": ["income"], "periods": 2}),
+         ("derive_feature", {"kind": "rolling_mean", "newName": "rooms_avg", "sourceColumns": ["rooms"], "window": 4}),
+         ("impute", {"columns": ["income_before", "rooms_avg"], "strategy": "median"}),
+         ("encode", {"columns": ["city"]}), ("scale", {}), ("model", {"algorithm": "ridge"}), ("validate", {"method": "holdout"})], "regression", None),
+    "isolation-forest-flag": (
+        [("split", {}), ("impute", {"columns": ["age", "income", "rooms", "area"], "strategy": "mean"}),
+         ("handle_outliers", {"columns": ["income", "rooms", "area"], "method": "isolation_forest", "action": "flag"}),
+         ("encode", {"columns": ["city"]}), ("scale", {}), ("model", {"algorithm": "linear_regression"}), ("validate", {"method": "holdout"})], "regression", None),
     "pca-outliers-remove": (
         [("split", {})] + PREP[:2] + [("handle_outliers", {"columns": ["income"], "method": "zscore", "threshold": 3, "action": "remove"}),
          ("scale", {}), ("reduce_dimensions", {"n_components": 4}), ("model", {"algorithm": "ridge"}), ("validate", {"method": "holdout"})], "regression", None),

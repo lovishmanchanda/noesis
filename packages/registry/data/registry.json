@@ -192,15 +192,16 @@
         },
         "method": {
           "type": "enum",
-          "options": ["iqr", "zscore", "percentile"],
+          "options": ["iqr", "zscore", "percentile", "isolation_forest"],
           "default": "iqr",
           "level": "basic",
           "label": "How to spot outliers",
-          "help": "IQR and z-score use a distance from the middle; percentile uses cut-off percentiles.",
+          "help": "IQR and z-score use a distance from the middle; percentile uses cut-off percentiles. The isolation forest judges rows across columns at once.",
           "optionNames": {
             "iqr": "Tukey fences (IQR rule)",
             "zscore": "scipy.stats.zscore",
-            "percentile": "numpy.percentile with Series.clip"
+            "percentile": "numpy.percentile with Series.clip",
+            "isolation_forest": "IsolationForest"
           }
         },
         "threshold": {
@@ -249,6 +250,19 @@
           "level": "basic",
           "label": "What to do",
           "help": "Clip pulls them to the limit, remove drops those training rows, flag adds a marker column."
+        },
+        "contamination": {
+          "type": "float",
+          "default": 0.05,
+          "min": 0.001,
+          "max": 0.5,
+          "when": {
+            "param": "method",
+            "equals": "isolation_forest"
+          },
+          "level": "basic",
+          "label": "Share of rows to treat as unusual",
+          "help": "The isolation forest looks at all the chosen columns together and marks about this share of the training rows as unusual. It can flag or remove rows; clipping needs a range, so it is not available."
         }
       }
     },
@@ -265,7 +279,7 @@
         },
         "method": {
           "type": "enum",
-          "options": ["onehot", "ordinal", "frequency", "binary", "hashing"],
+          "options": ["onehot", "ordinal", "frequency", "binary", "hashing", "target", "tfidf"],
           "default": "onehot",
           "level": "basic",
           "label": "Method",
@@ -275,7 +289,9 @@
             "ordinal": "OrdinalEncoder",
             "frequency": "count / frequency encoding (like feature-engine's CountFrequencyEncoder)",
             "binary": "binary encoding (like category_encoders' BinaryEncoder)",
-            "hashing": "FeatureHasher"
+            "hashing": "FeatureHasher",
+            "target": "TargetEncoder",
+            "tfidf": "TfidfVectorizer"
           }
         },
         "handleUnknown": {
@@ -330,6 +346,44 @@
           "level": "advanced",
           "label": "Hash columns",
           "help": "How many columns the values are hashed into. Fewer columns are smaller but make more values share a column."
+        },
+        "smooth": {
+          "type": "float",
+          "default": null,
+          "min": 0,
+          "when": {
+            "param": "method",
+            "equals": "target"
+          },
+          "level": "advanced",
+          "label": "Smoothing",
+          "help": "How strongly rare values are pulled towards the overall average. Empty lets the library choose from the data."
+        },
+        "cv": {
+          "type": "int",
+          "default": 5,
+          "min": 2,
+          "max": 20,
+          "when": {
+            "param": "method",
+            "equals": "target"
+          },
+          "level": "advanced",
+          "label": "Folds for the training rows",
+          "help": "Each training row is encoded from the other folds, never from its own answer, so the answer does not leak into the column."
+        },
+        "tfidfFeatures": {
+          "type": "int",
+          "default": 20,
+          "min": 2,
+          "max": 500,
+          "when": {
+            "param": "method",
+            "equals": "tfidf"
+          },
+          "level": "basic",
+          "label": "Words to keep",
+          "help": "For a column of free text: the most common words and word pairs are kept, one number column each, weighted by how unusual the word is."
         }
       }
     },
@@ -405,7 +459,9 @@
             "log",
             "bin",
             "polynomial",
-            "cyclical"
+            "cyclical",
+            "lag",
+            "rolling_mean"
           ],
           "default": null,
           "required": true,
@@ -420,7 +476,9 @@
             "log": "numpy.log",
             "bin": "KBinsDiscretizer(strategy='uniform')",
             "polynomial": "PolynomialFeatures",
-            "cyclical": "sine and cosine with numpy (like feature-engine's CyclicalFeatures)"
+            "cyclical": "sine and cosine with numpy (like feature-engine's CyclicalFeatures)",
+            "lag": "pandas Series.shift",
+            "rolling_mean": "pandas Series.rolling(...).mean() over the rows above"
           }
         },
         "sourceColumns": {
@@ -482,6 +540,32 @@
           "level": "basic",
           "label": "Length of one cycle",
           "help": "For example 12 for a month number, 7 for a weekday number, 24 for an hour. Makes December sit next to January."
+        },
+        "periods": {
+          "type": "int",
+          "default": 1,
+          "min": 1,
+          "max": 365,
+          "when": {
+            "param": "kind",
+            "equals": "lag"
+          },
+          "level": "basic",
+          "label": "Rows back",
+          "help": "The value from this many rows above. Order the rows by time first; the first rows have nothing above them and stay empty."
+        },
+        "window": {
+          "type": "int",
+          "default": 3,
+          "min": 2,
+          "max": 365,
+          "when": {
+            "param": "kind",
+            "equals": "rolling_mean"
+          },
+          "level": "basic",
+          "label": "Rows to average",
+          "help": "The average of this many rows above (not the current one). Order the rows by time first; the first row has nothing above it and stays empty."
         }
       }
     },
