@@ -93,7 +93,8 @@ Thresholds are learned from the training data, so this needs `fit_on`.
 | Param | Type | Default | Constraints | Level |
 |---|---|---|---|---|
 | `columns` | columns | `null` | required, numeric only | basic |
-| `method` | enum | `"iqr"` | `iqr`, `zscore`, `percentile` | basic |
+| `method` | enum | `"iqr"` | `iqr`, `zscore`, `percentile`, `isolation_forest` (judges rows across the chosen columns; flags or removes, never clips) | basic |
+| `contamination` | float | `0.05` | 0.001 to 0.5, `when method == "isolation_forest"` | basic |
 | `threshold` | float | `1.5` | 0.5 to 10, `when method in (iqr, zscore)`. Use 3.0 as the usual zscore value. | basic |
 | `lowerPercentile` | float | `1` | 0 to 49, `when method == "percentile"` | advanced |
 | `upperPercentile` | float | `99` | 51 to 100, `when method == "percentile"` | advanced |
@@ -109,7 +110,10 @@ Thresholds are learned from the training data, so this needs `fit_on`.
 | Param | Type | Default | Constraints | Level |
 |---|---|---|---|---|
 | `columns` | columns | `null` | required, category/string only | basic |
-| `method` | enum | `"onehot"` | `onehot`, `ordinal`, `frequency`, `binary`, `hashing` | basic |
+| `method` | enum | `"onehot"` | `onehot`, `ordinal`, `frequency`, `binary`, `hashing`, `target` (cross-fitted), `tfidf` | basic |
+| `smooth` | float | `null` | `when method == "target"`; empty lets the library choose |
+| `cv` | int | `5` | 2 to 20, `when method == "target"`: folds for encoding the training rows |
+| `tfidfFeatures` | int | `20` | 2 to 500, `when method == "tfidf"` |
 | `hashBuckets` | int | `8` | 2 to 256, `when method == "hashing"` | advanced |
 | `handleUnknown` | enum | `"ignore"` | `ignore`, `error` | advanced |
 | `dropFirst` | bool | `false` | `when method == "onehot"` (set true for linear models) | advanced |
@@ -129,8 +133,10 @@ Target encoding is deliberately left out of v1: it needs nested cross-validation
 | Param | Type | Default | Constraints | Level |
 |---|---|---|---|---|
 | `newName` | string | `null` | required, unique | basic |
-| `kind` | enum | `null` | required; `date_part`, `ratio`, `difference`, `product`, `log`, `bin`, `polynomial`, `cyclical` (writes `<name>_sin` and `<name>_cos`) | basic |
+| `kind` | enum | `null` | required; `date_part`, `ratio`, `difference`, `product`, `log`, `bin`, `polynomial`, `cyclical` (writes `<name>_sin` and `<name>_cos`), `lag`, `rolling_mean` | basic |
 | `sourceColumns` | columns | `null` | required. 1 column for `date_part`, `log`, `bin`, `polynomial`; 2 for `ratio`, `difference`, `product` | basic |
+| `periods` | int | `1` | `when kind == "lag"`: rows back |
+| `window` | int | `3` | `when kind == "rolling_mean"`: rows above to average (the current row is left out) |
 | `period` | float | `null` | required `when kind == "cyclical"`: the length of one cycle (12 for months, 7 for weekdays, 24 for hours) | basic |
 | `datePart` | enum | `null` | `year`, `month`, `day`, `weekday`, `hour`; required `when kind == "date_part"` | basic |
 | `bins` | int | `5` | 2 to 100, `when kind == "bin"` | advanced |

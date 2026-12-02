@@ -42,14 +42,14 @@ Fourteen screens, in order. Each one unlocks when the one before it is done, and
 Every option shows the name of what it runs in its library (`StandardScaler`, `OneHotEncoder`, `SimpleImputer`, and so on), on the screens, in the Expert settings and in the exported code. The full list of names is in the registry file ([registry.json](../packages/registry/data/registry.json), the `optionNames` of each setting).
 
 - Fill empty cells: median, average, most common value, a fixed value (`SimpleImputer`), from similar rows (`KNNImputer`), or predicted from the other columns (`IterativeImputer`); optional "was missing" marker columns.
-- Extreme values: leave, or pull in to the usual range (the engine also supports flagging and removing training rows).
-- Text to numbers: one yes-or-no column per value (`OneHotEncoder`), a whole number per value (`OrdinalEncoder`), how often each value appears, binary digits, or hashing into a few columns (`FeatureHasher`).
-- Scaling: standard, min-max, robust, max-abs, power (Yeo-Johnson or Box-Cox, `PowerTransformer`) or quantile (`QuantileTransformer`, even or bell-shaped).
+- Extreme values: leave, pull in to the usual range (IQR, standard deviations or percentiles), mark or remove rows that look unusual across all number columns together (`IsolationForest`, Expert mode). Removing only ever touches training rows.
+- Text to numbers: one yes-or-no column per value (`OneHotEncoder`), a whole number per value (`OrdinalEncoder`), how often each value appears, binary digits, hashing into a few columns (`FeatureHasher`), the average answer for each value (`TargetEncoder`, with cross-fitting so a row's own answer never reaches its own encoding), or the words of a free-text column (`TfidfVectorizer`).
+- Scaling: standard, min-max, robust, max-abs, power (Yeo-Johnson or Box-Cox, `PowerTransformer`) or quantile (`QuantileTransformer`, even or bell-shaped), for all number columns or column by column (Expert mode).
 - Dates split into year, month, day, weekday or hour.
-- Number ranges (binning), ratios, differences, products, logs, powers and cyclical (sine and cosine) versions of columns exist in the engine; the screens offer dates and binning, and a suggestion adds a logarithm for long-tailed columns.
+- New columns (Expert mode): ratios, differences, products, logs, powers, equal-width ranges, sine and cosine of a repeating column, the value from some rows above (`shift`) and the average of the rows above. Dates are split into year, month, day, weekday or hour on their own screen section.
 - Drop constant columns. The engine also supports selecting columns by correlation, an importance cut, the best k (`SelectKBest`, also by mutual information), recursive elimination (`RFE`), and reducing columns with PCA.
 
-**Models (15)**
+**Models (19)**
 
 | Model | Predicts | What you see while it trains |
 |---|---|---|
@@ -63,6 +63,10 @@ Every option shows the name of what it runs in its library (`StandardScaler`, `O
 | Extra trees | number or category | trees being added, the first trees, column importance |
 | AdaBoost | number or category | nothing live (one step) |
 | Histogram gradient boosting | number or category | nothing live (one step) |
+| LightGBM | number or category | nothing live (one step) |
+| Bagging | number or category | nothing live (one step) |
+| Voting ensemble | number or category | nothing live (one step) |
+| Stacking ensemble | number or category | nothing live (one step) |
 | Gradient boosting (XGBoost) | number or category | the loss after every round, column importance |
 | Neural network | number or category | the layers, connection strengths and the loss after every epoch |
 | Nearest neighbours | number or category | nothing live (it stores the rows) |
@@ -70,6 +74,8 @@ Every option shows the name of what it runs in its library (`StandardScaler`, `O
 | Naive Bayes | category | nothing live (one step) |
 
 - **Scores:** the main score is RMSE for numbers and F1 for categories; MAE, R², accuracy, precision, recall, ROC AUC, PR AUC and log loss are also computed. Rules can suggest changing the main score (for example when classes are very uneven).
+- **Settings:** each model shows its main settings, and Expert mode shows the library's own ones under their library names (for example `min_samples_split`, `ccp_alpha`, `reg_lambda`). Every setting is used by the engine and written into the exported code; a test checks that none is shown and ignored.
+- **Searching for settings:** grid or random search on the Model screen. Every combination is scored by cross-validation on the training rows only, so the validation and test rows stay untouched; the best combinations can be applied with one click, then trained as usual.
 - **Checking models:** one validation set, k-fold, or k-fold with equal class shares (stratified). The spread across folds is shown.
 - **Pacing:** Live, Slow motion and Step by step for the training picture; finished runs can be replayed.
 - **Guards:** before a run, an estimate of memory and time from measurements on tables of up to a million rows: a warning from a minute, a refusal from a quarter of an hour or when the browser would run out of memory ([guard-calibration.md](research/guard-calibration.md)).
@@ -93,12 +99,12 @@ Every option shows the name of what it runs in its library (`StandardScaler`, `O
 |---|---|
 | **Finding groups (clustering)**: K-means, DBSCAN and hierarchical clustering exist in the engine, but there are no screens for them | needs its own Compare, Explain and Export screens; planned for a later version ([clustering-variant.md](design/clustering-variant.md)) |
 | **Time series and forecasting** | needs time-aware splits, features and checks |
-| **Searching for the best settings automatically** (grid, random or Bayesian search) | the tune step is designed, not built; today you train several runs and compare them |
+| **Bayesian search for settings** | grid and random search are built; Bayesian search is not |
 | **Images, text, audio, convolutional or transformer networks** | would need a second engine; the pipeline format allows it |
-| **Models not in the list**: for example LightGBM, CatBoost, stacking and voting ensembles, bagging, Gaussian processes, discriminant analysis, ordinal and multi-label models | none is built in. They are small additions (see below), but each needs a Model card, presets, a guard and tests |
+| **Models not in the list**: for example CatBoost (not available in the browser engine), Gaussian processes, discriminant analysis, ordinal and multi-label models | none is built in. They are small additions (see below), but each needs a Model card, presets, a guard and tests |
 | **More than one target column**, joining several tables | one table, one target |
 | **Other file types** (Excel, Parquet, JSON, a database) | CSV only |
-| **Handling of very uneven classes by resampling** (SMOTE and similar) | the tool suggests class weights where a model has them |
+| **Handling of very uneven classes by resampling** (SMOTE and similar) | the tool suggests class weights where a model has them. The imbalanced-learn library is not in the browser engine, so SMOTE would be written by hand |
 | **Very large files**: loading and profiling 1 million rows by 50 columns worked, but nothing larger was tried, and training time and memory are estimated, not measured on big files | an optional local companion (speed, GPU, big files) is designed, not built |
 | **GPU** | only through the companion |
 | **ONNX export, an HTML or PDF report, a fairness check** | after version 1 |

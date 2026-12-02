@@ -81,16 +81,16 @@ NOESIS offers a deliberately narrow slice of what pandas and scikit-learn can do
 | 1 | Official library names beside every option and model, in the registry, the screens and the Expert settings | done |
 | 2 | More preparation: power and quantile scaling, iterative filling, hashing encoder, sine and cosine of cycles (month, weekday, hour), selection by mutual information and by recursive elimination | done; the exported code gives the same scores as the app for each |
 | 3 | More models: elastic net, extra trees, AdaBoost, histogram gradient boosting (15 models in all) | done |
-| 4 | Searching for settings: grid and random search with cross-validation, results ranked on the Compare screen | next |
-| 5 | An Expert "all settings" view for every model, with the library's own parameter names and help text | next |
-| 6 | Combining models: voting, stacking, bagging | planned |
-| 7 | Encoding that uses the target (target encoding, leave-one-out): needs cross-fitting so the training rows do not leak their own answers | planned |
-| 8 | Choosing a different method for each column (scaling, filling) on the same screen | planned |
-| 9 | More outlier methods (isolation forest, local outlier factor), rolling and lagged columns, TF-IDF for text columns | planned |
-| 10 | Resampling for very uneven classes (SMOTE and similar), if the libraries can run in the browser | to be checked |
-| 11 | LightGBM and CatBoost, if they can be loaded into the browser engine | to be checked; they are not part of the engine today |
+| 4 | Searching for settings: grid and random search with cross-validation on the training rows, results ranked on the Model screen | done (Bayesian search not built) |
+| 5 | The library's own settings for every model, with their library names, in Expert mode | done; a test checks that every setting is used |
+| 6 | Combining models: voting, stacking, bagging; LightGBM | done |
+| 7 | Encoding that uses the target (`TargetEncoder`), with cross-fitting so the training rows do not leak their own answers | done |
+| 8 | Choosing a different scaling for each column | done (filling and encoding were already per column) |
+| 9 | Isolation forest for unusual rows, lag and rolling columns, TF-IDF for text columns | done (local outlier factor not built) |
+| 10 | Resampling for very uneven classes (SMOTE and similar) | not built: imbalanced-learn is not in the browser engine, so it would be written by hand |
+| 11 | CatBoost | not possible today: it is not in the browser engine. LightGBM is, and is built |
 
-Items 6 to 11 are listed in the [backlog](backlog.md) (B29 to B34). The steps are independent, so they can be built in any order.
+What is left is listed in the [backlog](backlog.md) (B29 to B34).
 
 **Clean-up after every phase.** When a phase is merged, run `pnpm clean` and then `pnpm clean:yes` (see [CONTRIBUTING.md](../../CONTRIBUTING.md)), so generated data, caches, logs, archives and scratch files never pile up, and check that nothing was written outside the repository folder.
 
