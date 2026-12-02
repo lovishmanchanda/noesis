@@ -39,24 +39,30 @@ Fourteen screens, in order. Each one unlocks when the one before it is done, and
 - The test rows are opened once. A repeat, or testing a second model, needs a written reason, which is saved with the run.
 
 **Preparation**
-- Fill empty cells: median, average, most common value, a fixed value, or from similar rows (nearest neighbours); optional "was missing" marker columns.
-- Extreme values: leave, or pull in to the usual range (the engine also supports flagging and removing training rows).
-- Text to numbers: one yes-or-no column per value, how often each value appears, or binary digits.
-- Scaling: standard, min-max, robust or max-abs.
-- Dates split into year, month, day, weekday or hour.
-- Number ranges (binning), ratios, differences, products, logs and powers of columns exist in the engine; the screens offer dates and binning, and a suggestion adds a logarithm for long-tailed columns.
-- Drop constant columns. The engine also supports selecting columns by correlation, an importance cut, or the best k, and reducing columns with PCA.
+Every option shows the name of what it runs in its library (`StandardScaler`, `OneHotEncoder`, `SimpleImputer`, and so on), on the screens, in the Expert settings and in the exported code. The full list of names is in the registry file ([registry.json](../packages/registry/data/registry.json), the `optionNames` of each setting).
 
-**Models (11)**
+- Fill empty cells: median, average, most common value, a fixed value (`SimpleImputer`), from similar rows (`KNNImputer`), or predicted from the other columns (`IterativeImputer`); optional "was missing" marker columns.
+- Extreme values: leave, or pull in to the usual range (the engine also supports flagging and removing training rows).
+- Text to numbers: one yes-or-no column per value (`OneHotEncoder`), a whole number per value (`OrdinalEncoder`), how often each value appears, binary digits, or hashing into a few columns (`FeatureHasher`).
+- Scaling: standard, min-max, robust, max-abs, power (Yeo-Johnson or Box-Cox, `PowerTransformer`) or quantile (`QuantileTransformer`, even or bell-shaped).
+- Dates split into year, month, day, weekday or hour.
+- Number ranges (binning), ratios, differences, products, logs, powers and cyclical (sine and cosine) versions of columns exist in the engine; the screens offer dates and binning, and a suggestion adds a logarithm for long-tailed columns.
+- Drop constant columns. The engine also supports selecting columns by correlation, an importance cut, the best k (`SelectKBest`, also by mutual information), recursive elimination (`RFE`), and reducing columns with PCA.
+
+**Models (15)**
 
 | Model | Predicts | What you see while it trains |
 |---|---|---|
 | Linear regression | number | the weight of each column |
 | Ridge regression | number | the weight of each column |
 | Lasso regression | number | the weight of each column |
+| Elastic net regression | number | the weight of each column |
 | Logistic regression | category | the solver's steps and the weight of each column |
 | Decision tree | number or category | the tree itself and which columns it uses |
 | Random forest | number or category | trees being added, the first trees, column importance |
+| Extra trees | number or category | trees being added, the first trees, column importance |
+| AdaBoost | number or category | nothing live (one step) |
+| Histogram gradient boosting | number or category | nothing live (one step) |
 | Gradient boosting (XGBoost) | number or category | the loss after every round, column importance |
 | Neural network | number or category | the layers, connection strengths and the loss after every epoch |
 | Nearest neighbours | number or category | nothing live (it stores the rows) |
@@ -89,7 +95,7 @@ Fourteen screens, in order. Each one unlocks when the one before it is done, and
 | **Time series and forecasting** | needs time-aware splits, features and checks |
 | **Searching for the best settings automatically** (grid, random or Bayesian search) | the tune step is designed, not built; today you train several runs and compare them |
 | **Images, text, audio, convolutional or transformer networks** | would need a second engine; the pipeline format allows it |
-| **Models not in the list**: for example LightGBM, CatBoost, elastic net, extra trees, AdaBoost, stacking and voting ensembles, Gaussian processes, discriminant analysis, ordinal and multi-label models | none is built in. They are small additions (see below), but each needs a Model card, presets, a guard and tests |
+| **Models not in the list**: for example LightGBM, CatBoost, stacking and voting ensembles, bagging, Gaussian processes, discriminant analysis, ordinal and multi-label models | none is built in. They are small additions (see below), but each needs a Model card, presets, a guard and tests |
 | **More than one target column**, joining several tables | one table, one target |
 | **Other file types** (Excel, Parquet, JSON, a database) | CSV only |
 | **Handling of very uneven classes by resampling** (SMOTE and similar) | the tool suggests class weights where a model has them |

@@ -72,6 +72,26 @@ Notes from Phase 4 that change the plan slightly: the generated script and the a
 
 Notes from Phase 5 so far: the browser app no longer runs the JSON Schema compiler, because it needs code generation at run time that a strict security policy forbids; the app builds its own pipelines and runs only the graph and setting checks, and the tests check every model preset against the full schema. pyarrow (10 MB) is fetched only for files of 100,000 rows or more; smaller files cache results as compressed pickles. The hosted headers live in `apps/web/public/_headers`, and `vite preview` serves them, so the policy is tried on the built site. See [capabilities.md](../capabilities.md).
 
+## Coverage of library options
+
+NOESIS offers a deliberately narrow slice of what pandas and scikit-learn can do, so that every option has a plain explanation, a rule that knows about it, a place in the exported code and a test. Phase 6 widens it in steps, and each option shows the official name of what it runs (`StandardScaler`, `OneHotEncoder`, and so on), so it can be looked up in the library's own documentation.
+
+| Step | What | State |
+|---|---|---|
+| 1 | Official library names beside every option and model, in the registry, the screens and the Expert settings | done |
+| 2 | More preparation: power and quantile scaling, iterative filling, hashing encoder, sine and cosine of cycles (month, weekday, hour), selection by mutual information and by recursive elimination | done; the exported code gives the same scores as the app for each |
+| 3 | More models: elastic net, extra trees, AdaBoost, histogram gradient boosting (15 models in all) | done |
+| 4 | Searching for settings: grid and random search with cross-validation, results ranked on the Compare screen | next |
+| 5 | An Expert "all settings" view for every model, with the library's own parameter names and help text | next |
+| 6 | Combining models: voting, stacking, bagging | planned |
+| 7 | Encoding that uses the target (target encoding, leave-one-out): needs cross-fitting so the training rows do not leak their own answers | planned |
+| 8 | Choosing a different method for each column (scaling, filling) on the same screen | planned |
+| 9 | More outlier methods (isolation forest, local outlier factor), rolling and lagged columns, TF-IDF for text columns | planned |
+| 10 | Resampling for very uneven classes (SMOTE and similar), if the libraries can run in the browser | to be checked |
+| 11 | LightGBM and CatBoost, if they can be loaded into the browser engine | to be checked; they are not part of the engine today |
+
+Items 6 to 11 are listed in the [backlog](backlog.md) (B29 to B34). The steps are independent, so they can be built in any order.
+
 **Clean-up after every phase.** When a phase is merged, run `pnpm clean` and then `pnpm clean:yes` (see [CONTRIBUTING.md](../../CONTRIBUTING.md)), so generated data, caches, logs, archives and scratch files never pile up, and check that nothing was written outside the repository folder.
 
 ## Improvements worth adding to the design

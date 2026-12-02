@@ -83,7 +83,7 @@ One condition per node. Chain nodes for several conditions.
 | Param | Type | Default | Constraints | Level |
 |---|---|---|---|---|
 | `columns` | columns | `null` | required | basic |
-| `strategy` | enum | `"median"` | `mean`, `median`, `most_frequent`, `constant`, `knn`. `mean`/`median`/`knn` numeric only. | basic |
+| `strategy` | enum | `"median"` | `mean`, `median`, `most_frequent`, `constant`, `knn`, `iterative`. `mean`/`median`/`knn`/`iterative` numeric only. | basic |
 | `fillValue` | string / float | `null` | required `when strategy == "constant"` | basic |
 | `knnNeighbors` | int | `5` | 1 to 50, `when strategy == "knn"` | advanced |
 | `addMissingIndicator` | bool | `false` | adds a `<col>_was_missing` column | advanced |
@@ -109,7 +109,8 @@ Thresholds are learned from the training data, so this needs `fit_on`.
 | Param | Type | Default | Constraints | Level |
 |---|---|---|---|---|
 | `columns` | columns | `null` | required, category/string only | basic |
-| `method` | enum | `"onehot"` | `onehot`, `ordinal`, `frequency`, `binary` | basic |
+| `method` | enum | `"onehot"` | `onehot`, `ordinal`, `frequency`, `binary`, `hashing` | basic |
+| `hashBuckets` | int | `8` | 2 to 256, `when method == "hashing"` | advanced |
 | `handleUnknown` | enum | `"ignore"` | `ignore`, `error` | advanced |
 | `dropFirst` | bool | `false` | `when method == "onehot"` (set true for linear models) | advanced |
 | `maxCategories` | int | `50` | 2 to 1000. Rarer values grouped as `other`. `null` = no limit | advanced |
@@ -121,15 +122,16 @@ Target encoding is deliberately left out of v1: it needs nested cross-validation
 | Param | Type | Default | Constraints | Level |
 |---|---|---|---|---|
 | `columns` | columns | `null` (all numeric features) | numeric only | basic |
-| `method` | enum | `"standard"` | `standard`, `minmax`, `robust`, `maxabs` | basic |
+| `method` | enum | `"standard"` | `standard`, `minmax`, `robust`, `maxabs`, `yeojohnson`, `boxcox` (every value above 0), `quantile_uniform`, `quantile_normal` | basic |
 | `featureRange` | list<float> | `[0, 1]` | length 2, `when method == "minmax"` | advanced |
 
 ### `derive_feature`
 | Param | Type | Default | Constraints | Level |
 |---|---|---|---|---|
 | `newName` | string | `null` | required, unique | basic |
-| `kind` | enum | `null` | required; `date_part`, `ratio`, `difference`, `product`, `log`, `bin`, `polynomial` | basic |
+| `kind` | enum | `null` | required; `date_part`, `ratio`, `difference`, `product`, `log`, `bin`, `polynomial`, `cyclical` (writes `<name>_sin` and `<name>_cos`) | basic |
 | `sourceColumns` | columns | `null` | required. 1 column for `date_part`, `log`, `bin`, `polynomial`; 2 for `ratio`, `difference`, `product` | basic |
+| `period` | float | `null` | required `when kind == "cyclical"`: the length of one cycle (12 for months, 7 for weekdays, 24 for hours) | basic |
 | `datePart` | enum | `null` | `year`, `month`, `day`, `weekday`, `hour`; required `when kind == "date_part"` | basic |
 | `bins` | int | `5` | 2 to 100, `when kind == "bin"` | advanced |
 | `degree` | int | `2` | 2 to 5, `when kind == "polynomial"` | advanced |
@@ -139,10 +141,10 @@ Row-wise calculations only (no statistics across rows), so no `fit_on`. Bin edge
 ### `select_features` (`fit_on: train`)
 | Param | Type | Default | Constraints | Level |
 |---|---|---|---|---|
-| `method` | enum | `"variance"` | `variance`, `correlation`, `kbest`, `importance` | basic |
+| `method` | enum | `"variance"` | `variance`, `correlation`, `kbest`, `importance`, `mutual_info`, `rfe` | basic |
 | `varianceThreshold` | float | `0.0` | min 0, `when method == "variance"` | advanced |
 | `correlationThreshold` | float | `0.95` | 0.5 to 1, `when method == "correlation"` | advanced |
-| `k` | int | `10` | min 1, `when method == "kbest"` | basic |
+| `k` | int | `10` | min 1, `when method` is `kbest`, `mutual_info` or `rfe` | basic |
 | `importanceThreshold` | float | `null` | `when method == "importance"` | advanced |
 
 ---
