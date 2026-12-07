@@ -90,15 +90,22 @@ class OutlierBounds:
 
     def fit(self, train: pd.DataFrame) -> "OutlierBounds":
         method, t = self.p["method"], self.p.get("threshold")
-        if method == "isolation_forest":
-            from sklearn.ensemble import IsolationForest
-
+        if method in ("isolation_forest", "local_outlier_factor"):
+            name = "the isolation forest" if method == "isolation_forest" else "the local outlier factor"
             if self.p["action"] == "clip":
-                raise ValueError("handle_outliers: the isolation forest judges rows, not ranges, so it can flag or remove rows but not clip them")
+                raise ValueError(f"handle_outliers: {name} judges rows, not ranges, so it can flag or remove rows but not clip them")
             columns = self.p["columns"]
             if train[columns].isna().any().any():
-                raise ValueError("handle_outliers: the isolation forest needs no empty cells. Fill the missing values first")
-            self.forest = IsolationForest(contamination=self.p["contamination"], random_state=0).fit(train[columns])
+                raise ValueError(f"handle_outliers: {name} needs no empty cells. Fill the missing values first")
+            if method == "isolation_forest":
+                from sklearn.ensemble import IsolationForest
+
+                self.forest = IsolationForest(contamination=self.p["contamination"], random_state=0).fit(train[columns])
+            else:
+                from sklearn.neighbors import LocalOutlierFactor
+
+                neighbors = max(2, min(int(self.p["neighbors"]), len(train) - 1))
+                self.forest = LocalOutlierFactor(n_neighbors=neighbors, contamination=self.p["contamination"], novelty=True).fit(train[columns])
             return self
         for c in self.p["columns"]:
             s = train[c].dropna()
@@ -117,7 +124,7 @@ class OutlierBounds:
         if self.forest is not None:
             unusual = pd.Series(self.forest.predict(out[self.p["columns"]]) == -1, index=out.index)
             if self.p["action"] == "flag":
-                out["outlier_isolation"] = unusual.astype("int8")
+                out["unusual_row"] = unusual.astype("int8")
             elif part == "train":  # remove: only from the training rows, never from validation or test
                 out = out[~unusual].reset_index(drop=True)
             return out
@@ -454,6 +461,18 @@ class Deriver(_Picklable):
         else:
             value = pd.Series(np.digitize(a, self.edges), index=a.index).where(a.notna())
         return frame.assign(**{name: value.astype("float64")})
+
+
+def custom_code(data: Data, p: dict[str, Any], ctx: Ctx, node_id: str) -> Data:
+    """The user's own code. It never sees more than the mode allows (see custom.py)."""
+    from .custom import CustomStep
+
+    step = CustomStep(p["code"], p["mode"], ctx.target, ctx.seed, p["timeLimitSeconds"])
+    data.fit_frame("custom_code")  # the code runs after the split, so no mode can see a table with test rows in it
+    if p["mode"] == "learn":
+        return _learned(data, "custom_code", node_id, ctx, step)
+    ctx.fitted[node_id] = step
+    return data.map(lambda part, frame: step.transform(frame, part) if len(frame) else frame)
 
 
 def derive_feature(data: Data, p: dict[str, Any], ctx: Ctx, node_id: str) -> Data:

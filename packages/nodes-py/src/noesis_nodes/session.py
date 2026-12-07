@@ -211,6 +211,22 @@ def tune_search(pipeline_json: str, hashes_json: str, config_json: str) -> str:
     return _dump(search(pipeline, _require(), json.loads(config_json), cache=_cache, hashes=json.loads(hashes_json), cancelled=_is_cancelled))
 
 
+def table_after(pipeline_json: str, hashes_json: str, node_id: str, part: str = "train", rows: int = 50) -> str:
+    """The first rows of the table as it leaves one step, with what changed since the step before."""
+    from .preview import describe
+
+    pipeline = json.loads(pipeline_json)
+    nodes = {n["id"]: n for n in pipeline["nodes"]}
+    if node_id not in nodes:
+        raise ValueError(f"E_INVALID_PARAM: there is no step {node_id!r}")
+    node = nodes[node_id]
+    previous = (node.get("inputs") or [None])[0]
+    want = {node_id} | ({previous} if previous else set())
+    result = run_pipeline(pipeline, _require(), hashes=json.loads(hashes_json), cache=_cache, want=want, cancelled=_is_cancelled, viz="off")
+    before = result.outputs[previous].parts if previous in result.outputs else None
+    return _dump(describe(node, result.outputs[node_id].parts, before, part, max(1, min(int(rows), 200)), 60))
+
+
 def has_run(run_id: str) -> bool:
     """Whether this run's model is still in memory. After a reload it is not, and the page trains it again."""
     return run_id in _runs
@@ -226,7 +242,14 @@ def explain_run(run_id: str) -> str:
     """Importance, errors and the worst-predicted rows, on validation rows."""
     held = _run(run_id)
     ctx = Ctx.from_pipeline(held["pipeline"], cancelled=_is_cancelled)
-    return _dump(explain(held["model"], held["data"], ctx, _is_cancelled))
+    from .explain import _rows, original_rows
+
+    partition, frame = _rows(held["data"])
+    try:
+        original = original_rows(held["pipeline"], _require(), partition, len(frame))
+    except Exception:  # noqa: BLE001 - the original values are a convenience; the explanation does not depend on them
+        original = None
+    return _dump(explain(held["model"], held["data"], ctx, _is_cancelled, original))
 
 
 def test_run(run_id: str, metrics_json: str = "[]", unlock_reason: str = "") -> str:

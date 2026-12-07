@@ -19,6 +19,7 @@ const RANK: Record<PipelineNode['type'], number> = {
   scale: 60,
   select_features: 70,
   reduce_dimensions: 80,
+  custom_code: 85,
   model: 90,
   tune: 95,
   validate: 100,
@@ -36,6 +37,18 @@ const MERGEABLE = new Set<PipelineNode['type']>([
 ]);
 
 export function rankOf(type: PipelineNode['type']): number {
+  return RANK[type];
+}
+
+/**
+ * The rank of a step with its settings. The user's own code can run before the text columns are
+ * encoded (rank 45) or at the end, once everything is a number (rank 85).
+ */
+export function rankOfStep(
+  type: PipelineNode['type'],
+  params: Record<string, { value?: unknown }>,
+): number {
+  if (type === 'custom_code' && params['placement']?.value === 'before_encoding') return 45;
   return RANK[type];
 }
 

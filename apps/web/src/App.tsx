@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
+import { CodeReview } from './components/CodeReview';
 import { Shell } from './components/Shell';
 import { defaultRoles } from './pipeline/guess';
-import { downloadName, parseProjectFile, projectFromFile, toProjectFile } from './project/file';
+import {
+  codeStepsOf,
+  downloadName,
+  parseProjectFile,
+  projectFromFile,
+  toProjectFile,
+} from './project/file';
 import { SCREENS, screenIndex } from './screens';
 import { preloadScreens, renderScreen } from './screens/index';
 import { Startup, type SampleInfo } from './screens/Startup';
@@ -17,6 +24,7 @@ import {
   useSave,
   type SavedProject,
 } from './state/persist';
+import type { PrepareStep } from './state/project';
 import { initialProject, useProject } from './state/project';
 import { clearRuns, loadRuns, useRuns } from './runs/store';
 import { startHashing, useRun } from './state/run';
@@ -40,6 +48,10 @@ function saveLabel(status: ReturnType<typeof useSave.getState>['status']): strin
 
 export function App() {
   const [started, setStarted] = useState(false);
+  const [review, setReview] = useState<{
+    restored: ReturnType<typeof projectFromFile>;
+    code: PrepareStep[];
+  } | null>(null);
   const [samples, setSamples] = useState<SampleInfo[]>([]);
   const [saved, setSaved] = useState<SavedProject | null>(null);
   const [busy, setBusy] = useState(false);
@@ -125,52 +137,84 @@ export function App() {
     URL.revokeObjectURL(link.href);
   };
 
+  const openRestored = (restored: ReturnType<typeof projectFromFile>): void => {
+    void clearRuns();
+    useProject.setState(restored.project);
+    useUi.setState({ completed: restored.completed, screen: restored.screen });
+    setStartupMessage(null);
+    setStarted(true);
+    void saveNow();
+  };
+
   if (!started) {
     return (
-      <Startup
-        samples={samples}
-        saved={saved}
-        message={startupMessage}
-        onNew={() => {
-          void discardSaved();
-          setSaved(null);
-          startFresh();
-        }}
-        onSample={(s) => {
-          setStartupMessage(null);
-          void clearRuns();
-          useProject.setState(initialProject());
-          useUi.setState({ completed: [], screen: 'project' });
-          setStarted(true);
-          void loadSample(s, true).catch((e: unknown) =>
-            setError(e instanceof Error ? e.message : 'The sample could not be opened.'),
-          );
-        }}
-        onContinue={() => {
-          if (!saved) return;
-          setStartupMessage(null);
-          restore(saved, fetchSampleBytes)
-            .then(() => setStarted(true))
-            .catch((e: unknown) => fail(e, 'The saved project could not be opened.'));
-        }}
-        onDiscard={() => {
-          void discardSaved();
-          setSaved(null);
-        }}
-        onOpenFile={(file) => {
-          void file.text().then((text) => {
-            const parsed = parseProjectFile(text);
-            if (!parsed.ok) return setStartupMessage(parsed.reason);
-            const restored = projectFromFile(parsed.file);
-            void clearRuns();
-            useProject.setState(restored.project);
-            useUi.setState({ completed: restored.completed, screen: restored.screen });
+      <>
+        {review && (
+          <CodeReview
+            steps={review.code.map((s) => ({
+              id: s.id,
+              mode: String(s.params['mode']?.value ?? 'each'),
+              code: String(s.params['code']?.value ?? ''),
+            }))}
+            onCancel={() => setReview(null)}
+            onOpenWithCode={() => {
+              openRestored(review.restored);
+              setReview(null);
+            }}
+            onOpenWithout={() => {
+              openRestored({
+                ...review.restored,
+                project: {
+                  ...review.restored.project,
+                  prepare: review.restored.project.prepare.filter((s) => s.type !== 'custom_code'),
+                },
+              });
+              setReview(null);
+            }}
+          />
+        )}
+        <Startup
+          samples={samples}
+          saved={saved}
+          message={startupMessage}
+          onNew={() => {
+            void discardSaved();
+            setSaved(null);
+            startFresh();
+          }}
+          onSample={(s) => {
             setStartupMessage(null);
+            void clearRuns();
+            useProject.setState(initialProject());
+            useUi.setState({ completed: [], screen: 'project' });
             setStarted(true);
-            void saveNow();
-          });
-        }}
-      />
+            void loadSample(s, true).catch((e: unknown) =>
+              setError(e instanceof Error ? e.message : 'The sample could not be opened.'),
+            );
+          }}
+          onContinue={() => {
+            if (!saved) return;
+            setStartupMessage(null);
+            restore(saved, fetchSampleBytes)
+              .then(() => setStarted(true))
+              .catch((e: unknown) => fail(e, 'The saved project could not be opened.'));
+          }}
+          onDiscard={() => {
+            void discardSaved();
+            setSaved(null);
+          }}
+          onOpenFile={(file) => {
+            void file.text().then((text) => {
+              const parsed = parseProjectFile(text);
+              if (!parsed.ok) return setStartupMessage(parsed.reason);
+              const restored = projectFromFile(parsed.file);
+              const code = codeStepsOf(restored.project);
+              if (code.length > 0) return setReview({ restored, code });
+              openRestored(restored);
+            });
+          }}
+        />
+      </>
     );
   }
 

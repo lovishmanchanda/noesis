@@ -42,7 +42,7 @@ Fourteen screens, in order. Each one unlocks when the one before it is done, and
 Every option shows the name of what it runs in its library (`StandardScaler`, `OneHotEncoder`, `SimpleImputer`, and so on), on the screens, in the Expert settings and in the exported code. The full list of names is in the registry file ([registry.json](../packages/registry/data/registry.json), the `optionNames` of each setting).
 
 - Fill empty cells: median, average, most common value, a fixed value (`SimpleImputer`), from similar rows (`KNNImputer`), or predicted from the other columns (`IterativeImputer`); optional "was missing" marker columns.
-- Extreme values: leave, pull in to the usual range (IQR, standard deviations or percentiles), mark or remove rows that look unusual across all number columns together (`IsolationForest`, Expert mode). Removing only ever touches training rows.
+- Extreme values: leave, pull in to the usual range (IQR, standard deviations or percentiles), mark or remove rows that look unusual across all number columns together (`IsolationForest` or `LocalOutlierFactor`, Expert mode). Removing only ever touches training rows.
 - Text to numbers: one yes-or-no column per value (`OneHotEncoder`), a whole number per value (`OrdinalEncoder`), how often each value appears, binary digits, hashing into a few columns (`FeatureHasher`), the average answer for each value (`TargetEncoder`, with cross-fitting so a row's own answer never reaches its own encoding), or the words of a free-text column (`TfidfVectorizer`).
 - Scaling: standard, min-max, robust, max-abs, power (Yeo-Johnson or Box-Cox, `PowerTransformer`) or quantile (`QuantileTransformer`, even or bell-shaped), for all number columns or column by column (Expert mode).
 - Dates split into year, month, day, weekday or hour.
@@ -75,7 +75,7 @@ Every option shows the name of what it runs in its library (`StandardScaler`, `O
 
 - **Scores:** the main score is RMSE for numbers and F1 for categories; MAE, R², accuracy, precision, recall, ROC AUC, PR AUC and log loss are also computed. Rules can suggest changing the main score (for example when classes are very uneven).
 - **Settings:** each model shows its main settings, and Expert mode shows the library's own ones under their library names (for example `min_samples_split`, `ccp_alpha`, `reg_lambda`). Every setting is used by the engine and written into the exported code; a test checks that none is shown and ignored.
-- **Searching for settings:** grid or random search on the Model screen. Every combination is scored by cross-validation on the training rows only, so the validation and test rows stay untouched; the best combinations can be applied with one click, then trained as usual.
+- **Searching for settings:** grid, random or Bayesian (Gaussian process) search on the Model screen. Every combination is scored by cross-validation on the training rows only, so the validation and test rows stay untouched; the best combinations can be applied with one click, then trained as usual.
 - **Checking models:** one validation set, k-fold, or k-fold with equal class shares (stratified). The spread across folds is shown.
 - **Pacing:** Live, Slow motion and Step by step for the training picture; finished runs can be replayed.
 - **Guards:** before a run, an estimate of memory and time from measurements on tables of up to a million rows: a warning from a minute, a refusal from a quarter of an hour or when the browser would run out of memory ([guard-calibration.md](research/guard-calibration.md)).
@@ -89,6 +89,11 @@ Every option shows the name of what it runs in its library (`StandardScaler`, `O
 - Export: a model bundle (zip with the model, the preparation, a predict command, the model card, pinned library versions), a plain pandas and scikit-learn Python script that redoes every step and gives the same scores, a Jupyter notebook of the same code, and a model card. Predict for a new CSV or one typed row, on your computer.
 - Expert mode: copy the pipeline JSON, and check that the run reproduces (the model is trained again and the scores compared).
 
+**Your own code, and the data window**
+- **Your own code (Expert mode):** a Code window for Python with pandas and numpy: oversampling (a SMOTE-style template is included), filters, formulas, cleaning text, or limits learned from the training rows. Three modes (change each part separately, change the training rows only, learn from the training rows then change everything) keep it from reading the test rows. It runs in the browser with no network, is tried on a copy first, shows a plain message with the line number when it fails, and is written into the exported script as it is. Details in [own-code.md](design/own-code.md).
+- **Data and versions:** a window that shows the table after any step, with new and changed columns marked, refreshed as steps are added. The test rows are never shown. Every change is kept as a version: look at the data as it was, or go back to it (going back is kept too, so nothing is lost). The last 40 versions are saved with the project.
+- **Code in a project file** is shown and must be allowed before it runs.
+
 **Help and safety nets:** a Help panel (what the splits mean, why the split comes first, the scores, overfitting, where your data lives); a skip link and focus that follows you to each screen's title; a numbers table under every training chart; a line at the top when something large is downloading for the first time; a message instead of a blank page if a screen fails to draw; a warning when NOESIS is open in a second tab or the browser's storage is nearly full; and plain messages when the browser cannot run the engine at all (no WebAssembly, no workers, an insecure address) or lacks isolation (Stop then restarts the engine, about a second).
 
 **Modes:** Guided (explanations, basic settings, all suggestions) and Expert (every setting, only warnings and above, free navigation). Light and dark themes.
@@ -99,12 +104,11 @@ Every option shows the name of what it runs in its library (`StandardScaler`, `O
 |---|---|
 | **Finding groups (clustering)**: K-means, DBSCAN and hierarchical clustering exist in the engine, but there are no screens for them | needs its own Compare, Explain and Export screens; planned for a later version ([clustering-variant.md](design/clustering-variant.md)) |
 | **Time series and forecasting** | needs time-aware splits, features and checks |
-| **Bayesian search for settings** | grid and random search are built; Bayesian search is not |
 | **Images, text, audio, convolutional or transformer networks** | would need a second engine; the pipeline format allows it |
 | **Models not in the list**: for example CatBoost (not available in the browser engine), Gaussian processes, discriminant analysis, ordinal and multi-label models | none is built in. They are small additions (see below), but each needs a Model card, presets, a guard and tests |
 | **More than one target column**, joining several tables | one table, one target |
 | **Other file types** (Excel, Parquet, JSON, a database) | CSV only |
-| **Handling of very uneven classes by resampling** (SMOTE and similar) | the tool suggests class weights where a model has them. The imbalanced-learn library is not in the browser engine, so SMOTE would be written by hand |
+| **A built-in SMOTE step** | the imbalanced-learn library is not in the browser engine. A SMOTE-style template for your own code is included, and class weights are suggested where a model has them |
 | **Very large files**: loading and profiling 1 million rows by 50 columns worked, but nothing larger was tried, and training time and memory are estimated, not measured on big files | an optional local companion (speed, GPU, big files) is designed, not built |
 | **GPU** | only through the companion |
 | **ONNX export, an HTML or PDF report, a fairness check** | after version 1 |

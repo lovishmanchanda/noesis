@@ -34,6 +34,14 @@ def script_scores(tmp_path, housing, pipeline):
     return json.loads(line[line.index("{"):])
 
 
+TEMPLATES = {t["id"]: t for t in json.loads((__import__("pathlib").Path(__file__).resolve().parents[3] / "packages/registry/data/code-templates.json").read_text())}
+
+
+def own(template_id, **change):
+    t = TEMPLATES[template_id]
+    return ("custom_code", {"code": t["code"], "mode": t["mode"], "placement": t["placement"], **change})
+
+
 CASES = {
     "forest": ([("split", {})] + PREP + [("model", {"algorithm": "random_forest", "n_estimators": 20, "max_depth": 6}), ("validate", {"method": "holdout"})], "regression", None),
     "ridge-kfold": ([("split", {})] + PREP + [("model", {"algorithm": "ridge"}), ("validate", {"method": "kfold", "k": 4, "shuffle": True})], "regression", None),
@@ -108,10 +116,23 @@ CASES = {
          ("derive_feature", {"kind": "rolling_mean", "newName": "rooms_avg", "sourceColumns": ["rooms"], "window": 4}),
          ("impute", {"columns": ["income_before", "rooms_avg"], "strategy": "median"}),
          ("encode", {"columns": ["city"]}), ("scale", {}), ("model", {"algorithm": "ridge"}), ("validate", {"method": "holdout"})], "regression", None),
+    "local-outlier-factor-remove": (
+        [("split", {}), ("impute", {"columns": ["age", "income", "rooms", "area"], "strategy": "median"}),
+         ("handle_outliers", {"columns": ["income", "rooms", "area"], "method": "local_outlier_factor", "contamination": 0.08, "neighbors": 12, "action": "remove"}),
+         ("encode", {"columns": ["city"]}), ("scale", {}), ("model", {"algorithm": "ridge"}), ("validate", {"method": "holdout"})], "regression", None),
     "isolation-forest-flag": (
         [("split", {}), ("impute", {"columns": ["age", "income", "rooms", "area"], "strategy": "mean"}),
          ("handle_outliers", {"columns": ["income", "rooms", "area"], "method": "isolation_forest", "action": "flag"}),
          ("encode", {"columns": ["city"]}), ("scale", {}), ("model", {"algorithm": "linear_regression"}), ("validate", {"method": "holdout"})], "regression", None),
+    "own-code-formula-each": (
+        [("split", {})] + PREP + [own("expression"), ("model", {"algorithm": "ridge"}), ("validate", {"method": "holdout"})], "regression", None),
+    "own-code-learned-limits": (
+        [("split", {})] + PREP + [own("clip_learned"), ("model", {"algorithm": "linear_regression"}), ("validate", {"method": "holdout"})], "regression", None),
+    "own-code-smote-and-filter": (
+        [("split", {"strategy": "stratified"})] + PREP + [own("keep_rows"), own("smote"), ("model", {"algorithm": "logistic_regression"}), ("validate", {"method": "holdout"})], "classification", CLASSIFY),
+    "own-code-with-a-multiline-string": (
+        [("split", {})] + PREP + [("custom_code", {"mode": "each", "code": "def transform(df):\n    note = \"\"\"two\n  lines\"\"\"\n    df['n'] = len(note)\n    return df\n"}),
+         ("model", {"algorithm": "ridge"}), ("validate", {"method": "holdout"})], "regression", None),
     "pca-outliers-remove": (
         [("split", {})] + PREP[:2] + [("handle_outliers", {"columns": ["income"], "method": "zscore", "threshold": 3, "action": "remove"}),
          ("scale", {}), ("reduce_dimensions", {"n_components": 4}), ("model", {"algorithm": "ridge"}), ("validate", {"method": "holdout"})], "regression", None),

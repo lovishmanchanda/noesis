@@ -139,6 +139,103 @@ input[type='number'] {
   grid-template-rows: 52px minmax(0, 1fr);
   grid-template-areas: 'top top top' 'steps main side';
 }
+.shell.dock-open {
+  grid-template-rows: 52px minmax(0, 1fr) minmax(240px, 44vh);
+  grid-template-areas: 'top top top' 'steps main side' 'steps dock side';
+}
+.dock {
+  grid-area: dock;
+  overflow: auto;
+  background: var(--surface-1);
+  border-top: 1px solid var(--border-strong);
+  padding: var(--space-3) var(--space-4);
+}
+.data-window,
+.code-window {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--space-4);
+}
+.data-main,
+.code-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.code-box {
+  display: flex;
+  min-height: 160px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-0);
+  overflow: hidden;
+  resize: vertical;
+}
+.code-gutter {
+  flex: none;
+  width: 3.2em;
+  overflow: hidden;
+  padding: 12px 8px 12px 0;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-muted);
+  background: var(--surface-1);
+  border-right: 1px solid var(--border);
+  user-select: none;
+}
+.code-gutter .bad {
+  color: var(--danger-text);
+  background: var(--danger-soft);
+  font-weight: 700;
+}
+.code-editor {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  tab-size: 4;
+  background: transparent;
+  color: var(--text-primary);
+  border: 0;
+  padding: 12px;
+  resize: none;
+  white-space: pre;
+  overflow: auto;
+}
+.versions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.versions li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+}
+.versions li.on {
+  border-color: var(--accent-fill);
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+}
+.sample-rows th.changed {
+  box-shadow: inset 0 -2px 0 var(--warning-text);
+}
+@media (max-width: 1100px) {
+  .data-window,
+  .code-window {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .topbar {
   grid-area: top;
   display: flex;
@@ -1290,4 +1387,43 @@ dialog.help::backdrop {
 .h-sub {
   font-size: 15px;
   margin: var(--space-3) 0 var(--space-1);
+}
+
+.code-preview {
+  margin: var(--space-2) 0;
+  padding: var(--space-3);
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  overflow: auto;
+  max-height: 16rem;
+  white-space: pre;
+}
+
+.quality-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.quality-list li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+.quality-mark {
+  display: inline-block;
+  width: 1.4em;
+  text-align: center;
+  font-weight: 600;
+}
+.quality-good .quality-mark {
+  color: var(--success-text);
+}
+.quality-warn .quality-mark {
+  color: var(--warning-text);
+}
+.quality-note .quality-mark {
+  color: var(--text-muted);
 }

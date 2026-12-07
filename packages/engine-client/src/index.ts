@@ -131,7 +131,7 @@ export interface SearchSetting {
 }
 
 export interface SearchConfig {
-  method: 'grid' | 'random';
+  method: 'grid' | 'random' | 'bayesian';
   nTrials: number;
   folds: number;
   /** Stops starting new trials after this many seconds. */
@@ -147,12 +147,35 @@ export interface SearchTrial {
   seconds: number;
 }
 
+/** One column of a table preview: how it differs from the step before. */
+export interface TableColumn {
+  name: string;
+  dtype: ColumnDtype;
+  status: 'new' | 'changed' | 'same';
+}
+
+/** The first rows of the table as it leaves one step. The test rows are never part of it. */
+export interface TableView {
+  node: string;
+  type: string;
+  part: 'all' | 'train' | 'validation';
+  /** Rows in each part that can be shown (the test rows are not listed). */
+  partRows: Record<string, number>;
+  /** Rows in the same part before this step, or null for the first step. */
+  previousRows: number | null;
+  columns: TableColumn[];
+  removedColumns: string[];
+  /** Columns that did not fit in the view. */
+  moreColumns: number;
+  rows: (string | number | boolean | null)[][];
+}
+
 /** Settings tried by cross-validation on the training rows, best first. */
 export interface SearchResult {
   algorithm: string;
   metric: string;
   higherIsBetter: boolean;
-  method: 'grid' | 'random';
+  method: 'grid' | 'random' | 'bayesian';
   folds: number;
   trials: SearchTrial[];
   tried: number;
@@ -190,6 +213,10 @@ export interface Explanation {
     error?: number;
     confidence?: number;
     values: Record<string, number | string | null>;
+    /** The row number in the file (the header is row 1), when it can be told. */
+    fileRow?: number;
+    /** The same row as it was in the file, before filling, encoding or scaling. */
+    original?: Record<string, number | string | null>;
   }[];
 }
 
@@ -264,6 +291,14 @@ export interface Engine {
     hashes: Record<string, string>,
     config: SearchConfig,
   ): Promise<SearchResult>;
+  /** The first rows of the table as it leaves one step, and what changed since the step before. */
+  tableAfter(
+    pipeline: string,
+    hashes: Record<string, string>,
+    node: string,
+    part: 'train' | 'validation' | 'all',
+    rows: number,
+  ): Promise<TableView>;
   /** Whether a trained run is still in the engine's memory (it is not after a reload). */
   hasRun(runId: string): Promise<boolean>;
   /** What the model relies on and where it fails, on validation rows. */

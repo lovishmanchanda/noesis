@@ -114,7 +114,34 @@ def _worst_classification(model: Any, frame: pd.DataFrame, truth: pd.Series, pre
     return [(int(i), 1.0) for i in wrong[:WORST_ROWS]]
 
 
-def explain(model: Any, data: Data, ctx: Ctx, cancelled: Callable[[], bool] = lambda: False) -> dict[str, Any]:
+ORIGINAL_COLUMNS = 6
+ROW_MARK = "__noesis_row__"
+
+
+def original_rows(pipeline: dict, source: pd.DataFrame, partition: str, rows: int) -> pd.DataFrame | None:
+    """The rows of the explained part as they were in the file, before any filling, encoding or scaling.
+
+    The steps up to the split are run again on a copy of the file that has each row's number added.
+    Rows keep their order after the split (only training rows are ever added or removed later), so
+    row i of the explained part is row i here. Returns None when that cannot be relied on.
+    """
+    from .runner import run_pipeline
+
+    nodes = pipeline["nodes"]
+    stop = next((i for i, n in enumerate(nodes) if n["type"] == "split"), None)
+    if stop is None:
+        return None
+    head = {"nodes": nodes[: stop + 1]}
+    marked = source.copy()
+    marked[ROW_MARK] = np.arange(len(marked))
+    result = run_pipeline({**pipeline, **head}, marked, want={nodes[stop]["id"]}, viz="off")
+    part = result.outputs[nodes[stop]["id"]].parts.get(partition)
+    if part is None or len(part) != rows or ROW_MARK not in part.columns:
+        return None
+    return part.reset_index(drop=True)
+
+
+def explain(model: Any, data: Data, ctx: Ctx, cancelled: Callable[[], bool] = lambda: False, original: pd.DataFrame | None = None) -> dict[str, Any]:
     """Importance, errors and the worst-predicted rows of a model, on rows it did not train on."""
     partition, frame = _rows(data)
     frame = frame.reset_index(drop=True)
@@ -125,13 +152,23 @@ def explain(model: Any, data: Data, ctx: Ctx, cancelled: Callable[[], bool] = la
     out: dict[str, Any] = {"partition": partition, "rows": len(frame), "task": model.task, "importance": importance(model, frame, ctx, cancelled)}
     top = [r["feature"] for r in out["importance"][:4]]
     shown = [c for g in top for c in feature_groups(model.columns).get(g, [])][:6]
+    kept = None
+    if original is not None:
+        names = [c for c in original.columns if c not in (ROW_MARK, ctx.target)]
+        kept = [c for c in top if c in names] + [c for c in names if c not in top]
+        kept = kept[:ORIGINAL_COLUMNS]
+
+    def as_in_the_file(i: int) -> dict[str, Any]:
+        if original is None or kept is None:
+            return {}
+        return {"fileRow": int(original[ROW_MARK].iloc[i]) + 2, "original": {k: _plain(original[k].iloc[i]) for k in kept}}
 
     if model.task == "classification":
         out["confusion"] = _confusion(model, truth, predicted)
         indices = _worst_classification(model, frame, truth, predicted)
         out["worst"] = [
             {"position": i, "actual": str(truth.iloc[i]), "predicted": str(predicted[i]), "confidence": c,
-             "values": {k: _plain(frame[k].iloc[i]) for k in shown}}
+             "values": {k: _plain(frame[k].iloc[i]) for k in shown}, **as_in_the_file(i)}
             for i, c in indices
         ]
         out["errorRate"] = float(np.mean(truth.to_numpy() != predicted))
@@ -149,7 +186,7 @@ def explain(model: Any, data: Data, ctx: Ctx, cancelled: Callable[[], bool] = la
         }
         out["worst"] = [
             {"position": int(i), "actual": float(truth.iloc[i]), "predicted": float(predicted[i]), "error": float(error[i]),
-             "values": {k: _plain(frame[k].iloc[i]) for k in shown}}
+             "values": {k: _plain(frame[k].iloc[i]) for k in shown}, **as_in_the_file(int(i))}
             for i in order
         ]
     return out

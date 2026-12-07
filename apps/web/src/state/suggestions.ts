@@ -76,9 +76,12 @@ export function useSuggestions(): Suggestion[] {
   );
 }
 
-interface Snapshot {
+/** The choices as they were before one edit, so they can be looked at or brought back. */
+export interface Snapshot {
   label: string;
   before: Editable;
+  /** When the edit was made. Older saved projects have none. */
+  at?: string;
 }
 interface History {
   stack: Snapshot[];
@@ -86,7 +89,7 @@ interface History {
   last: string | null;
 }
 export const useHistory = create<History>(() => ({ stack: [], last: null }));
-const KEEP = 30;
+const KEEP = 100;
 
 async function commit(next: Editable, reload: boolean): Promise<void> {
   useProject.setState({
@@ -109,9 +112,34 @@ async function commit(next: Editable, reload: boolean): Promise<void> {
 export function recordEdit(label: string): void {
   const before = editableOf(useProject.getState());
   useHistory.setState((h) => ({
-    stack: [...h.stack, { label, before }].slice(-KEEP),
+    stack: [...h.stack, { label, before, at: new Date().toISOString() }].slice(-KEEP),
     last: label,
   }));
+}
+
+/**
+ * Goes back to how the choices were before one earlier edit. Nothing is lost: the choices as they
+ * are now are kept as a new version, so going back can itself be undone.
+ */
+export async function revertTo(index: number): Promise<void> {
+  const { stack } = useHistory.getState();
+  const snapshot = stack[index];
+  if (!snapshot) return;
+  const current = editableOf(useProject.getState());
+  const reload =
+    JSON.stringify(current.loadSettings) !== JSON.stringify(snapshot.before.loadSettings);
+  useHistory.setState((h) => ({
+    stack: [
+      ...h.stack,
+      {
+        label: `Going back to before “${snapshot.label}”`,
+        before: current,
+        at: new Date().toISOString(),
+      },
+    ].slice(-KEEP),
+    last: null,
+  }));
+  await commit(snapshot.before, reload);
 }
 
 /** Applies a patch as one step that one Undo puts back. */
@@ -120,7 +148,7 @@ export async function applyPatchAs(label: string, patch: PatchOp[]): Promise<voi
   const applied = applyToProject(project, patch);
   const before = editableOf(project);
   useHistory.setState((h) => ({
-    stack: [...h.stack, { label, before }].slice(-KEEP),
+    stack: [...h.stack, { label, before, at: new Date().toISOString() }].slice(-KEEP),
     last: label,
   }));
   await commit(applied.changes, applied.reload);

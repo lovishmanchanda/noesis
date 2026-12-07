@@ -30,6 +30,7 @@ const LEARNING_STEPS = [
   'scale',
   'select_features',
   'reduce_dimensions',
+  'custom_code',
   'model',
   'validate',
 ];
@@ -212,6 +213,7 @@ async function runCall(request: Extract<WorkerRequest, { type: 'call' }>): Promi
       return JSON.parse(py(`_out = ${call}`, values)) as WorkerResult;
     }
     case 'tune_search':
+    case 'table_after':
       await ensurePackagesFor(request.args[0] ?? '');
       return JSON.parse(py(`_out = ${call}`, values)) as WorkerResult;
     case 'cache_keys':

@@ -1,5 +1,5 @@
 import { isActive, nodeSpec, paramSpecs, type ParamSpec } from '@noesis/registry';
-import { rankOf } from '@noesis/rules';
+import { rankOfStep } from '@noesis/rules';
 import { shortHash } from '@noesis/schema';
 import { removeStep, setStepParam } from '../pipeline/prepare';
 import { ParamEditor } from './ParamEditor';
@@ -57,7 +57,11 @@ export function StepList({ types }: { types?: PrepareStep['type'][] }) {
   const steps = prepare
     .filter((s) => !types || types.includes(s.type))
     .map((step, i) => ({ step, i }))
-    .sort((a, b) => rankOf(a.step.type) - rankOf(b.step.type) || a.i - b.i)
+    .sort(
+      (a, b) =>
+        rankOfStep(a.step.type, a.step.params) - rankOfStep(b.step.type, b.step.params) ||
+        a.i - b.i,
+    )
     .map((x) => x.step);
 
   if (steps.length === 0) return null;

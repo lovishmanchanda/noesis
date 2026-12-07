@@ -1,4 +1,5 @@
 import markUrl from '../assets/noesis-mark.png';
+import { useDock } from '../state/dock';
 import { useUi, type Mode, type ThemeChoice } from '../state/ui';
 
 export function TopBar({
@@ -16,6 +17,7 @@ export function TopBar({
 }) {
   const { mode, setMode, theme, setTheme } = useUi();
   const modes: Mode[] = ['guided', 'expert'];
+  const { panel, toggle } = useDock();
   return (
     <header className="topbar">
       <div className="brand">
@@ -47,6 +49,24 @@ export function TopBar({
             <option value="dark">Dark</option>
           </select>
         </label>
+        <button
+          type="button"
+          aria-pressed={panel === 'data'}
+          onClick={() => toggle('data')}
+          title="See the data as it changes, and go back to an earlier version"
+        >
+          Data and versions
+        </button>
+        {mode === 'expert' && (
+          <button
+            type="button"
+            aria-pressed={panel === 'code'}
+            onClick={() => toggle('code')}
+            title="Write your own Python for the table"
+          >
+            Code
+          </button>
+        )}
         <button type="button" onClick={onHelp}>
           Help
         </button>

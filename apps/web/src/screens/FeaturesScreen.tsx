@@ -47,7 +47,6 @@ function edit(
   ) => ReturnType<typeof useProject.getState>['prepare'],
 ): void {
   recordEdit(label);
-  recordEdit(label);
   useProject.setState((s) => ({ prepare: fn(s.prepare) }));
   void requestRun().catch(() => undefined);
 }

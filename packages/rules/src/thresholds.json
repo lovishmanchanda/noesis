@@ -23,7 +23,8 @@
     "skewForMedian": 0.5
   },
   "C08": {
-    "maxCategories": 30
+    "maxCategories": 30,
+    "groupAbove": 3
   },
   "C09": {
     "minCategories": 30

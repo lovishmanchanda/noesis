@@ -33,7 +33,7 @@ export function SettingsSearch({
     () => (algorithm ? defaultSpace(algorithm, task) : {}),
     [algorithm, task],
   );
-  const [method, setMethod] = useState<'random' | 'grid'>('random');
+  const [method, setMethod] = useState<'random' | 'grid' | 'bayesian'>('random');
   const [trials, setTrials] = useState(20);
   const [folds, setFolds] = useState(3);
   const [space, setSpace] = useState<Record<string, SearchSetting>>(defaults);
@@ -125,10 +125,13 @@ export function SettingsSearch({
           <select
             value={method}
             disabled={running}
-            onChange={(e) => setMethod(e.target.value as 'random' | 'grid')}
+            onChange={(e) => setMethod(e.target.value as 'random' | 'grid' | 'bayesian')}
           >
             <option value="random">Random search · RandomizedSearchCV style</option>
             <option value="grid">Grid search · GridSearchCV style</option>
+            <option value="bayesian">
+              Bayesian search · learns from the scores so far (Gaussian process)
+            </option>
           </select>
         </label>
         <label>

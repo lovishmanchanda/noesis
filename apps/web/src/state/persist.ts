@@ -1,6 +1,7 @@
 import type { ScreenId } from '../screens';
 import { getOpenFile, openFile } from './actions';
 import { initialProject, useProject, type ProjectState } from './project';
+import { useHistory, type Snapshot } from './suggestions';
 import { browserKv, type Kv } from './storage';
 import { refreshStorageUse, requestPersistence } from './meter';
 import { useUi } from './ui';
@@ -11,6 +12,8 @@ export interface SavedProject {
   savedAt: string;
   project: ProjectState;
   ui: { completed: ScreenId[]; screen: ScreenId };
+  /** The earlier versions of the choices, newest last. Saved projects from before this have none. */
+  history?: Snapshot[];
 }
 
 export type SaveStatus = 'nothing' | 'saving' | 'saved' | 'error';
@@ -19,6 +22,8 @@ export const useSave = create<{ status: SaveStatus; at: string | null }>(() => (
   at: null,
 }));
 
+/** How many earlier versions are saved with the project. */
+const HISTORY_SAVED = 40;
 const PROJECT_KEY = 'project:current';
 const FILE_KEY = 'file:current';
 
@@ -63,6 +68,7 @@ export async function saveNow(): Promise<void> {
       savedAt: new Date().toISOString(),
       project: state,
       ui: { completed: ui.completed, screen: ui.screen },
+      history: useHistory.getState().stack.slice(-HISTORY_SAVED),
     };
     const file = getOpenFile();
     if (file && file.source === 'file' && file.bytes !== lastFileSaved) {
@@ -85,7 +91,11 @@ export function startAutosave(): () => void {
     clearTimeout(timer);
     timer = setTimeout(() => void saveNow(), 600);
   };
-  const stops = [useProject.subscribe(schedule), useUi.subscribe(schedule)];
+  const stops = [
+    useProject.subscribe(schedule),
+    useUi.subscribe(schedule),
+    useHistory.subscribe(schedule),
+  ];
   return () => {
     clearTimeout(timer);
     stops.forEach((stop) => stop());
@@ -147,4 +157,5 @@ export async function restore(
     dataset: useProject.getState().dataset ?? saved.project.dataset,
   });
   useUi.setState({ completed: saved.ui.completed, screen: saved.ui.screen });
+  useHistory.setState({ stack: saved.history ?? [], last: null });
 }

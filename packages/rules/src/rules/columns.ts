@@ -267,14 +267,16 @@ export const C08: Rule = {
   appliesTo: ALL,
   uses: 'train',
   evaluate(ctx) {
-    return perColumn(ctx, 'train', (c) => {
+    const WHY =
+      'Models need numbers. One-hot encoding turns each value into its own yes-or-no column, which suits a column with few values.';
+    const names = perColumn(ctx, 'train', (c) => {
       if ((c.dtype !== 'category' && c.dtype !== 'string') || c.unique < 2) return null;
       if (c.unique > ctx.thresholds.C08.maxCategories) return null;
       if (covers(ctx.pipeline, 'encode', c.name)) return null;
       return suggest(C08, {
         target: { kind: 'column', name: c.name },
         message: `"${c.name}" holds text with ${c.unique} different values.`,
-        why: 'Models need numbers. One-hot encoding turns each value into its own yes-or-no column, which suits a column with few values.',
+        why: WHY,
         evidence: { unique: c.unique },
         actions: [
           {
@@ -290,6 +292,29 @@ export const C08: Rule = {
         buckets: 'few',
       });
     });
+    // Many columns of this kind (a file of yes-or-no answers) become one suggestion, not a long list.
+    if (names.length <= ctx.thresholds.C08.groupAbove) return names;
+    const columns = names.map((s) => s.target.name ?? '');
+    return [
+      suggest(C08, {
+        target: { kind: 'dataset' },
+        message: `${columns.length} columns hold text with only a few different values each: ${columns.slice(0, 3).join(', ')} and ${columns.length - 3} more.`,
+        why: `${WHY} These columns are all of that kind, so one choice covers them.`,
+        evidence: { columns: columns.length },
+        actions: [
+          {
+            label: `Turn all ${columns.length} into yes-or-no columns`,
+            patch: [
+              {
+                op: 'addNode',
+                node: { type: 'encode', params: { columns, method: 'onehot' } },
+              },
+            ],
+          },
+        ],
+        buckets: 'group',
+      }),
+    ];
   },
 };
 

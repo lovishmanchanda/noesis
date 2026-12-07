@@ -296,3 +296,13 @@ Additional node types (`reduce_dimensions`, `stability_check`), new values (`spl
 - Decide how `searchSpace` is edited in the UI.
 - Hashing scheme: which fields (type, params values, `inputs`, `fit_on`, seed) count toward a node hash. `source` should not.
 - `gradient_boosting` backend: resolved, use XGBoost. Pyodide's docs list it as a built-in package, and its callbacks allow live events. See [engine-choice.md](../architecture/engine-choice.md).
+
+## custom_code
+
+The user's own Python (see [own-code.md](own-code.md)).
+
+| Name | Type | Default | Notes | Level |
+|---|---|---|---|---|
+| `code` | string | `null` | required; defines `transform(df)`, and `fit(train)` in learn mode | basic |
+| `mode` | enum | `"each"` | `each`, `train`, `learn` | basic |
+| `placement` | enum | `"end"` | `end`, `before_encoding` (decides where the step sits among the others) | basic |

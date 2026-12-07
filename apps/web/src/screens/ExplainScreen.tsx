@@ -281,7 +281,8 @@ export function ExplainScreen() {
           {explanation.task === 'classification'
             ? 'The wrong calls it was most sure about.'
             : 'The rows with the biggest mistakes.'}{' '}
-          Values are as the model sees them, after filling and scaling.
+          Each row is shown as it is in your file, and below it as the model saw it, after filling
+          and scaling.
         </p>
         {explanation.worst.length === 0 ? (
           <p className="muted">No wrong calls at all on these rows.</p>
@@ -305,7 +306,7 @@ export function ExplainScreen() {
               <tbody>
                 {explanation.worst.map((w) => (
                   <tr key={w.position}>
-                    <td>{w.position + 1}</td>
+                    <td>{w.fileRow ?? w.position + 1}</td>
                     <td>{shown(w.actual)}</td>
                     <td>{shown(w.predicted)}</td>
                     <td>
@@ -316,7 +317,16 @@ export function ExplainScreen() {
                           : ''}
                     </td>
                     <td>
-                      <span className="chips">
+                      {w.original && (
+                        <span className="chips" aria-label="As in your file">
+                          {Object.entries(w.original).map(([k, v]) => (
+                            <span className="chip mono" key={k}>
+                              {k} {shown(v)}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                      <span className="chips muted" aria-label="As the model saw it">
                         {Object.entries(w.values).map(([k, v]) => (
                           <span className="chip mono" key={k}>
                             {k} {shown(v)}

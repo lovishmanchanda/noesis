@@ -188,11 +188,23 @@ def test_isolation_forest_removes_unusual_training_rows_only_and_refuses_to_clip
     parts, _ = run(housing, *steps, ("handle_outliers", {"columns": ["income", "rooms", "area"], "method": "isolation_forest", "contamination": 0.1, "action": "remove"}))
     assert len(parts["train"]) < len(before["train"]) and len(parts["test"]) == len(before["test"]) and len(parts["validation"]) == len(before["validation"])
     flagged, _ = run(housing, *steps, ("handle_outliers", {"columns": ["income", "rooms", "area"], "method": "isolation_forest", "action": "flag"}))
-    assert set(flagged["train"]["outlier_isolation"].unique()) <= {0, 1} and flagged["train"]["outlier_isolation"].sum() > 0
+    assert set(flagged["train"]["unusual_row"].unique()) <= {0, 1} and flagged["train"]["unusual_row"].sum() > 0
     with pytest.raises(ValueError, match="flag or remove"):
         run(housing, *steps, ("handle_outliers", {"columns": ["income"], "method": "isolation_forest", "action": "clip"}))
     with pytest.raises(ValueError, match="no empty cells"):
         run(housing, SPLIT, ("handle_outliers", {"columns": ["age"], "method": "isolation_forest", "action": "flag"}))
+
+
+def test_local_outlier_factor_flags_and_removes_training_rows_like_the_isolation_forest(housing):
+    steps = (SPLIT, ("impute", {"columns": ["age", "income", "rooms", "area"]}))
+    before, _ = run(housing, *steps)
+    base = {"columns": ["income", "rooms", "area"], "method": "local_outlier_factor", "contamination": 0.1, "neighbors": 15}
+    removed, _ = run(housing, *steps, ("handle_outliers", {**base, "action": "remove"}))
+    assert len(removed["train"]) < len(before["train"]) and len(removed["test"]) == len(before["test"])
+    flagged, _ = run(housing, *steps, ("handle_outliers", {**base, "action": "flag"}))
+    assert flagged["train"]["unusual_row"].sum() > 0 and set(flagged["test"]["unusual_row"].unique()) <= {0, 1}
+    with pytest.raises(ValueError, match="flag or remove"):
+        run(housing, *steps, ("handle_outliers", {**base, "action": "clip"}))
 
 
 def test_lag_and_rolling_use_only_rows_above(housing):

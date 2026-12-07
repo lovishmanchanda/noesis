@@ -213,14 +213,19 @@ class Writer:
     def handle_outliers(self, node: dict, p: dict) -> None:
         fn, method, cols = f"outliers_{_safe(node['id'])}", p["method"], p["columns"]
         action = p["action"]
-        if method == "isolation_forest":
+        if method in ("isolation_forest", "local_outlier_factor"):
             if action == "clip":
-                raise ValueError("E_INVALID_PARAM: the isolation forest can flag or remove rows, not clip them")
-            self.imports.add("from sklearn.ensemble import IsolationForest")
-            keep = ("    frame[\"outlier_isolation\"] = unusual.astype(\"int8\")" if action == "flag"
+                raise ValueError("E_INVALID_PARAM: this detector can flag or remove rows, not clip them")
+            if method == "isolation_forest":
+                self.imports.add("from sklearn.ensemble import IsolationForest")
+                make = f"IsolationForest(contamination={lit(p['contamination'])}, random_state=0)"
+            else:
+                self.imports.add("from sklearn.neighbors import LocalOutlierFactor")
+                make = f"LocalOutlierFactor(n_neighbors=max(2, min({lit(int(p['neighbors']))}, len(parts[\"train\"]) - 1)), contamination={lit(p['contamination'])}, novelty=True)"
+            keep = ("    frame[\"unusual_row\"] = unusual.astype(\"int8\")" if action == "flag"
                     else "    if part == \"train\":  # only training rows are removed\n        frame = frame[~unusual].reset_index(drop=True)")
-            self.add(f"Handle outliers (isolation forest, {action})", "Learns which rows look unusual from the training rows only.",
-                     f"OUTLIER_COLUMNS = {lit(cols)}\nforest = IsolationForest(contamination={lit(p['contamination'])}, random_state=0).fit(parts[\"train\"][OUTLIER_COLUMNS])\n\n\n"
+            self.add(f"Handle outliers ({method.replace('_', ' ')}, {action})", "Learns which rows look unusual from the training rows only.",
+                     f"OUTLIER_COLUMNS = {lit(cols)}\nforest = {make}.fit(parts[\"train\"][OUTLIER_COLUMNS])\n\n\n"
                      f"def {fn}(frame, part):\n    frame = frame.copy()\n    unusual = pd.Series(forest.predict(frame[OUTLIER_COLUMNS]) == -1, index=frame.index)\n"
                      f"{keep}\n    return frame\n\n\n{self.apply(fn, True)}")
             return
@@ -355,6 +360,29 @@ class Writer:
                       "def @fn@(frame, part):\n    comps = pca.transform(frame[PCA_COLUMNS])\n    names = [f\"pc{i + 1}\" for i in range(comps.shape[1])]\n"
                       "    return frame.drop(columns=PCA_COLUMNS).assign(**{name: comps[:, i] for i, name in enumerate(names)})\n\n\n@apply@",
                       n=n, w=p["whiten"], fn=fn, apply=self.apply(fn, True)))
+
+    def custom_code(self, node: dict, p: dict) -> None:
+        """The user's own code, written into the script as it is, so the script does what the app did."""
+        if not self.split_done:
+            raise ValueError("E_INVALID_PARAM: your own code runs after the split")
+        fn, mode, code = f"custom_{_safe(node['id'])}", p["mode"], p["code"]
+        learn = mode == "learn"
+        names = "fit, transform" if learn else "transform"
+        if '"""' in code or "'''" in code:  # indenting would change the text inside a multi-line string, so keep the code exactly
+            make = (f"def {fn}_make():\n    scope = {{\"pd\": pd, \"np\": np, \"TARGET\": TARGET, \"SEED\": SEED}}\n"
+                    f"    exec({code!r}, scope)\n    return {', '.join(f'scope[{n!r}]' for n in names.split(', '))}")
+        else:
+            body = "\n".join(("    " + line) if line.strip() else "" for line in code.strip("\n").splitlines())
+            make = f"def {fn}_make():\n{body}\n    return {names}"
+        if mode == "each":
+            use = f"{fn}_transform = {fn}_make()\nparts = apply_all(parts, lambda frame, part: {fn}_transform(frame.copy()))"
+        elif mode == "train":
+            use = f"{fn}_transform = {fn}_make()\nparts[\"train\"] = {fn}_transform(parts[\"train\"].copy()).reset_index(drop=True)"
+        else:
+            use = (f"{fn}_fit, {fn}_transform = {fn}_make()\n{fn}_state = {fn}_fit(parts[\"train\"].copy())  # learns from the training rows only\n"
+                   f"parts = apply_all(parts, lambda frame, part: {fn}_transform(frame.copy(), {fn}_state))")
+        what = {"each": "every part, separately", "train": "the training rows only", "learn": "every part, after learning from the training rows only"}[mode]
+        self.add("Your own code", f"Your code, applied to {what}.", f"{make}\n\n\n{use}")
 
     def derive_feature(self, node: dict, p: dict) -> None:
         fn, kind, sources, name = f"derive_{_safe(node['id'])}", p["kind"], p["sourceColumns"], p["newName"]
