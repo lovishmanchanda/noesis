@@ -52,10 +52,14 @@ export function TopBar({
         <button
           type="button"
           aria-pressed={panel === 'data'}
+          aria-label="Data and versions"
           onClick={() => toggle('data')}
           title="See the data as it changes, and go back to an earlier version"
         >
-          Data and versions
+          <span className="label-long">Data and versions</span>
+          <span className="label-short" aria-hidden="true">
+            Data
+          </span>
         </button>
         {mode === 'expert' && (
           <button
@@ -72,10 +76,14 @@ export function TopBar({
         </button>
         <button
           type="button"
+          aria-label="Save project file"
           onClick={onSaveFile}
           title="Download the choices made so far as a file (the data is not included)"
         >
-          Save project file
+          <span className="label-long">Save project file</span>
+          <span className="label-short" aria-hidden="true">
+            Save
+          </span>
         </button>
         <span className="status-text" role="status">
           {saveStatus}

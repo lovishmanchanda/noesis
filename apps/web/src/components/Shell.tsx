@@ -4,7 +4,7 @@ import { useEngine } from '../state/engine';
 import { nearlyFull, useStorageUse } from '../state/meter';
 import { useTabs } from '../state/tabs';
 import { useUi } from '../state/ui';
-import { useDock } from '../state/dock';
+import { DOCK_MIN, useDock } from '../state/dock';
 import { CodeWindow } from './CodeWindow';
 import { DataWindow } from './DataWindow';
 import { Help } from './Help';
@@ -43,6 +43,27 @@ export function Shell({
   const { screen, back } = useUi();
   const mode = useUi((s) => s.mode);
   const dock = useDock((d) => d.panel);
+  const dockHeight = useDock((d) => d.height);
+  const setDockHeight = useDock((d) => d.setHeight);
+  // The window may take at most 60% of the screen, so the page above it stays usable.
+  const dockMax = (): number => Math.max(DOCK_MIN, Math.round(window.innerHeight * 0.6));
+  const resizeDock = (height: number): void =>
+    setDockHeight(Math.min(dockMax(), Math.max(DOCK_MIN, Math.round(height))));
+  const startDockDrag = (e: React.PointerEvent<HTMLDivElement>): void => {
+    const startY = e.clientY;
+    const startHeight = dockHeight;
+    const target = e.currentTarget;
+    target.setPointerCapture(e.pointerId);
+    const move = (m: PointerEvent): void => resizeDock(startHeight + (startY - m.clientY));
+    const stop = (): void => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', stop);
+      target.removeEventListener('pointercancel', stop);
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', stop);
+    target.addEventListener('pointercancel', stop);
+  };
   const showDock = dock === 'data' || (dock === 'code' && mode === 'expert');
   const [panelOpen, setPanelOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -61,7 +82,10 @@ export function Shell({
     heading.current?.focus();
   }, [screen]);
   return (
-    <div className={`shell${showDock ? ' dock-open' : ''}`}>
+    <div
+      className={`shell${showDock ? ' dock-open' : ''}`}
+      style={showDock ? ({ '--dock-height': `${dockHeight}px` } as React.CSSProperties) : undefined}
+    >
       <a className="skip-link" href="#main">
         Skip to the page
       </a>
@@ -141,7 +165,27 @@ export function Shell({
           className="dock"
           aria-label={dock === 'data' ? 'Data and versions' : 'Your own code'}
         >
-          {dock === 'data' ? <DataWindow /> : <CodeWindow />}
+          <div
+            className="dock-handle"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Height of this window. Drag it, or use the up and down arrow keys."
+            aria-valuemin={DOCK_MIN}
+            aria-valuemax={dockMax()}
+            aria-valuenow={dockHeight}
+            tabIndex={0}
+            onPointerDown={startDockDrag}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                resizeDock(dockHeight + 24);
+              } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                resizeDock(dockHeight - 24);
+              }
+            }}
+          />
+          <div className="dock-body">{dock === 'data' ? <DataWindow /> : <CodeWindow />}</div>
         </section>
       )}
       <SuggestionsPanel screen={screen} open={panelOpen} />

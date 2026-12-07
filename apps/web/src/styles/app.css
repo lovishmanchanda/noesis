@@ -8,6 +8,10 @@ body,
 #root {
   height: 100%;
 }
+/* The side drawer waits just off the right edge on small screens. It must not widen the page. */
+html {
+  overflow-x: hidden;
+}
 body {
   margin: 0;
   font-family: var(--font-sans);
@@ -136,19 +140,49 @@ input[type='number'] {
   display: grid;
   height: 100%;
   grid-template-columns: 232px minmax(0, 1fr) 320px;
-  grid-template-rows: 52px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas: 'top top top' 'steps main side';
 }
 .shell.dock-open {
-  grid-template-rows: 52px minmax(0, 1fr) minmax(240px, 44vh);
+  grid-template-rows: auto minmax(200px, 1fr) var(--dock-height, 300px);
   grid-template-areas: 'top top top' 'steps main side' 'steps dock side';
 }
 .dock {
   grid-area: dock;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
   background: var(--surface-1);
   border-top: 1px solid var(--border-strong);
+}
+.dock-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
   padding: var(--space-3) var(--space-4);
+}
+/* The grip along the top edge: drag it, or use the arrow keys, to make the window taller or shorter. */
+.dock-handle {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 14px;
+  cursor: ns-resize;
+  touch-action: none;
+  background: var(--surface-1);
+}
+.dock-handle::after {
+  content: '';
+  width: 48px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+.dock-handle:hover::after,
+.dock-handle:focus-visible::after {
+  background: var(--accent-fill);
 }
 .data-window,
 .code-window {
@@ -239,9 +273,13 @@ input[type='number'] {
 .topbar {
   grid-area: top;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
-  padding: 0 var(--space-4);
+  gap: var(--space-2) var(--space-4);
+  min-height: 52px;
+  padding: var(--space-1) var(--space-4);
+  position: relative;
+  z-index: 6;
   background: var(--surface-1);
   border-bottom: 1px solid var(--border);
 }
@@ -263,8 +301,35 @@ input[type='number'] {
 .topbar-right {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.label-short {
+  display: none;
+}
+@media (max-width: 1399px) {
+  .label-long {
+    display: none;
+  }
+  .label-short {
+    display: inline;
+  }
+}
+@media (max-width: 899px) {
+  .project-name,
+  .topbar-right .pill {
+    display: none;
+  }
+  .topbar {
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-3);
+  }
+  .topbar-right {
+    gap: var(--space-2);
+  }
 }
 .status-text {
   font-size: 12px;
@@ -327,7 +392,8 @@ input[type='number'] {
   flex-direction: column;
   min-width: 0;
   overflow-y: auto;
-  padding: var(--space-4) var(--space-5);
+  /* No bottom padding: the Back and Next bar is sticky, and any gap under it would show the page. */
+  padding: var(--space-4) var(--space-5) 0;
   /* Keep a focused or scrolled-to control clear of the sticky Back and Next bar. */
   scroll-padding-bottom: 6rem;
 }
@@ -370,6 +436,7 @@ input[type='number'] {
   padding: var(--space-3) 0;
   background: var(--surface-0);
   border-top: 1px solid var(--border);
+  z-index: 2;
 }
 .bottom-right {
   display: flex;
@@ -392,10 +459,22 @@ input[type='number'] {
   overflow-y: auto;
 }
 
+@keyframes drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
 @media (max-width: 1279px) {
   .shell {
     grid-template-columns: 232px minmax(0, 1fr);
     grid-template-areas: 'top top' 'steps main';
+  }
+  .shell.dock-open {
+    grid-template-rows: auto minmax(200px, 1fr) var(--dock-height, 300px);
+    grid-template-areas: 'top top' 'steps main' 'steps dock';
   }
   .panel-toggle {
     display: inline-flex;
@@ -408,18 +487,28 @@ input[type='number'] {
     bottom: 0;
     width: 320px;
     z-index: 5;
-    transform: translateX(100%);
-    transition: transform 0.2s;
+    /* Closed, the drawer is removed rather than parked off screen: off screen it widened the
+       page, and its buttons could still be reached with the Tab key. */
+    display: none;
   }
   .suggestions.open {
-    transform: none;
+    display: block;
+    animation: drawer-in 0.2s;
   }
 }
 @media (max-width: 1023px) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 52px auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
     grid-template-areas: 'top' 'steps' 'main';
+  }
+  .shell.dock-open {
+    grid-template-rows: auto auto minmax(160px, 1fr) var(--dock-height, 300px);
+    grid-template-areas: 'top' 'steps' 'main' 'dock';
+  }
+  .data-window,
+  .code-window {
+    grid-template-columns: minmax(0, 1fr);
   }
   .stepper {
     border-right: 0;
@@ -428,6 +517,9 @@ input[type='number'] {
   }
   .stepper-title {
     display: none;
+  }
+  .stepper {
+    max-width: 100vw;
   }
   .stepper ol {
     display: flex;
@@ -441,7 +533,7 @@ input[type='number'] {
 }
 @media (prefers-reduced-motion: reduce) {
   .suggestions {
-    transition: none;
+    animation: none !important;
   }
 }
 
@@ -645,7 +737,29 @@ input[type='number'] {
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface-1);
+  background-color: var(--surface-1);
+  /* A soft shadow shows on a side only while there is more table to scroll to on that side. */
+  background-image:
+    linear-gradient(to right, var(--surface-1) 30%, transparent),
+    linear-gradient(to left, var(--surface-1) 30%, transparent),
+    radial-gradient(farthest-side at 0 50%, var(--scroll-shadow), transparent),
+    radial-gradient(farthest-side at 100% 50%, var(--scroll-shadow), transparent);
+  background-position:
+    0 0,
+    100% 0,
+    0 0,
+    100% 0;
+  background-repeat: no-repeat;
+  background-size:
+    40px 100%,
+    40px 100%,
+    16px 100%,
+    16px 100%;
+  background-attachment: local, local, scroll, scroll;
+}
+.data-table td select,
+.data-table td input[type='text'] {
+  max-width: 240px;
 }
 .data-table {
   width: 100%;
@@ -973,6 +1087,10 @@ ul.plain {
 @media (max-width: 700px) {
   .param-row {
     grid-template-columns: 1fr auto;
+  }
+  /* The top bar is two lines tall on a phone, so the side drawer starts lower. */
+  .suggestions {
+    top: 112px;
   }
 }
 
