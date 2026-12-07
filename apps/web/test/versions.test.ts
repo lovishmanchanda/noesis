@@ -3,7 +3,7 @@ import type { DatasetProfile } from '@noesis/engine-client';
 import { validatePipeline } from '@noesis/schema';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { buildEarlyPipeline } from '../src/pipeline/build';
-import { projectWith, stepsOf, stepTitle } from '../src/pipeline/versions';
+import { projectWith, stepsOf } from '../src/pipeline/versions';
 import { codeStepsOf, parseProjectFile, projectFromFile, toProjectFile } from '../src/project/file';
 import { loadSaved, saveNow, useSave, useStorage } from '../src/state/persist';
 import {
