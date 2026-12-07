@@ -1091,6 +1091,33 @@ describe('wording and what a suggestion changes', () => {
   });
 });
 
+describe('many columns with few values make one suggestion', () => {
+  const columns = (n: number) => Array.from({ length: n }, (_, i) => cat(`q${i}`, { unique: 2 }));
+
+  it('keeps one tip per column up to the limit', () => {
+    expect(fired(regression(columns(3)), 'C08')).toHaveLength(3);
+  });
+
+  it('groups more columns than that into one suggestion that covers all of them', () => {
+    const found = fired(regression(columns(16)), 'C08');
+    expect(found).toHaveLength(1);
+    const patch = found[0]?.actions[0]?.patch ?? [];
+    expect(patch).toHaveLength(1);
+    expect(patch[0]).toMatchObject({ node: { type: 'encode', params: { method: 'onehot' } } });
+    expect(
+      (patch[0] as unknown as { node: { params: { columns: string[] } } }).node.params.columns,
+    ).toHaveLength(16);
+    expect(found[0]?.message).toContain('16 columns');
+  });
+
+  it('applying the group handles every column, so the suggestion is gone', () => {
+    const ctx = regression(columns(5));
+    const [group] = fired(ctx, 'C08');
+    const next = applyPatch(ctx.pipeline, group?.actions[0]?.patch ?? []);
+    expect(fired({ ...ctx, pipeline: next }, 'C08')).toHaveLength(0);
+  });
+});
+
 describe('every text column is covered by one rule or the other', () => {
   it('has no number of categories that neither C08 nor C09 handles', () => {
     for (let unique = 2; unique <= 600; unique++) {

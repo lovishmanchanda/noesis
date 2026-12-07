@@ -17,7 +17,10 @@ and ``SEED`` without importing them, and can import anything else the engine has
 from __future__ import annotations
 
 import pickle
+import sys
+import time
 import traceback
+from contextlib import contextmanager
 from typing import Any
 
 import numpy as np
@@ -31,7 +34,50 @@ class CustomCodeError(ValueError):
     """The user's code failed, with a message that points at the line."""
 
 
-def _explain(error: BaseException, code: str, where: str) -> CustomCodeError:
+class TookTooLong(Exception):
+    """Raised inside the user's code when it has run past its time limit."""
+
+
+_TOOL = 3  # a free id for sys.monitoring (0, 1, 2 and 5 are taken by debuggers, coverage and profilers)
+
+
+@contextmanager
+def time_limit(seconds: float | None):
+    """Stops the user's own Python after `seconds`: a check runs at every loop turn and function start.
+    A single long call into a compiled library (numpy, scikit-learn) cannot be interrupted until it returns."""
+    monitoring = getattr(sys, "monitoring", None)
+    if not seconds or monitoring is None:
+        yield
+        return
+    end = time.monotonic() + float(seconds)
+
+    def check(*_: Any) -> None:
+        if time.monotonic() > end:
+            # Switch the checks off first: the clean-up code that runs while this exception travels
+            # up is Python too, and would be stopped by its own checks.
+            monitoring.set_events(_TOOL, 0)
+            raise TookTooLong()
+
+    try:
+        monitoring.use_tool_id(_TOOL, "noesis-code-limit")
+    except ValueError:  # the id is in use (a nested call): the outer limit already applies
+        yield
+        return
+    try:
+        monitoring.register_callback(_TOOL, monitoring.events.JUMP, check)
+        monitoring.register_callback(_TOOL, monitoring.events.PY_START, check)
+        monitoring.set_events(_TOOL, monitoring.events.JUMP | monitoring.events.PY_START)
+        yield
+    finally:
+        monitoring.set_events(_TOOL, 0)
+        monitoring.register_callback(_TOOL, monitoring.events.JUMP, None)
+        monitoring.register_callback(_TOOL, monitoring.events.PY_START, None)
+        monitoring.free_tool_id(_TOOL)
+
+
+def _explain(error: BaseException, code: str, where: str, limit: float | None = None) -> CustomCodeError:
+    if isinstance(error, TookTooLong):
+        return CustomCodeError(f"E_CUSTOM_CODE: your code ran longer than {limit:g} seconds in {where} and was stopped. Look for a loop that never ends, or work on fewer rows")
     line = None
     for frame in traceback.extract_tb(error.__traceback__):
         if frame.filename == FILENAME:
@@ -46,12 +92,12 @@ def _explain(error: BaseException, code: str, where: str) -> CustomCodeError:
 class CustomStep:
     """Compiles the code on first use, so only the code and what it learned are saved with a model."""
 
-    def __init__(self, code: str, mode: str, target: str | None, seed: int):
+    def __init__(self, code: str, mode: str, target: str | None, seed: int, limit: float | None = 120):
         if mode not in MODES:
             raise ValueError(f"E_CUSTOM_CODE: the mode must be one of {', '.join(MODES)}")
         if not isinstance(code, str) or not code.strip():
             raise ValueError("E_CUSTOM_CODE: there is no code yet. Write a function called transform")
-        self.code, self.mode, self.target, self.seed = code, mode, target, seed
+        self.code, self.mode, self.target, self.seed, self.limit = code, mode, target, seed, limit
         self.state: Any = None
         self._functions: dict[str, Any] | None = None
 
@@ -67,9 +113,10 @@ class CustomStep:
         if self._functions is None:
             namespace: dict[str, Any] = {"pd": pd, "np": np, "TARGET": self.target, "SEED": self.seed, "__name__": "noesis_custom"}
             try:
-                exec(compile(self.code, FILENAME, "exec"), namespace)
+                with time_limit(self.limit):
+                    exec(compile(self.code, FILENAME, "exec"), namespace)
             except Exception as error:  # noqa: BLE001 - the user's code may fail in any way
-                raise _explain(error, self.code, "its first run (while reading it)") from None
+                raise _explain(error, self.code, "its first run (while reading it)", self.limit) from None
             needed = ("fit", "transform") if self.mode == "learn" else ("transform",)
             missing = [n for n in needed if not callable(namespace.get(n))]
             if missing:
@@ -80,11 +127,12 @@ class CustomStep:
     def _call(self, name: str, *args: Any) -> Any:
         function = self._load()[name]
         try:
-            return function(*args)
+            with time_limit(self.limit):
+                return function(*args)
         except CustomCodeError:
             raise
         except Exception as error:  # noqa: BLE001
-            raise _explain(error, self.code, name) from None
+            raise _explain(error, self.code, name, self.limit) from None
 
     # --- the same shape as the other learned steps ---------------------------------------------
     def fit(self, train: pd.DataFrame) -> "CustomStep":

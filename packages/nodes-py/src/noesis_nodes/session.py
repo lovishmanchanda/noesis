@@ -242,7 +242,14 @@ def explain_run(run_id: str) -> str:
     """Importance, errors and the worst-predicted rows, on validation rows."""
     held = _run(run_id)
     ctx = Ctx.from_pipeline(held["pipeline"], cancelled=_is_cancelled)
-    return _dump(explain(held["model"], held["data"], ctx, _is_cancelled))
+    from .explain import _rows, original_rows
+
+    partition, frame = _rows(held["data"])
+    try:
+        original = original_rows(held["pipeline"], _require(), partition, len(frame))
+    except Exception:  # noqa: BLE001 - the original values are a convenience; the explanation does not depend on them
+        original = None
+    return _dump(explain(held["model"], held["data"], ctx, _is_cancelled, original))
 
 
 def test_run(run_id: str, metrics_json: str = "[]", unlock_reason: str = "") -> str:

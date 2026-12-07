@@ -38,7 +38,7 @@ Every change to the choices is kept as a version: the choices as they were befor
 
 ## Not built
 
-- The editor is a plain text box with a tab key. There is no colouring of the code or completion.
-- Code that loops forever is stopped with the Stop button, not by itself.
+- The editor has line numbers, a tab key and a mark on the line an error points at, but no colouring or completion.
+- A time limit (120 seconds by default) stops code that loops forever, checked at every loop turn and function start. One long call into numpy or scikit-learn cannot be interrupted until it returns; the Stop button covers that.
 - The table shows at most 200 rows and 60 columns of a step, and only the first rows.
 - Versions record the choices, not the data. Going back runs the steps again (from the cache where it can).

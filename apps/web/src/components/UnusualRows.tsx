@@ -4,8 +4,9 @@ import { useProject } from '../state/project';
 import { requestRun } from '../state/run';
 import { recordEdit } from '../state/suggestions';
 
+const DETECTORS = ['isolation_forest', 'local_outlier_factor'];
 const isForest = (s: PrepareStep): boolean =>
-  s.type === 'handle_outliers' && s.params['method']?.value === 'isolation_forest';
+  s.type === 'handle_outliers' && DETECTORS.includes(String(s.params['method']?.value));
 
 /**
  * Finds rows that look unusual across all the number columns at once (an isolation forest), and
@@ -16,9 +17,10 @@ export function UnusualRows({ numeric, disabled }: { numeric: string[]; disabled
   const step = prepare.find(isForest);
   const action = String(step?.params['action']?.value ?? '');
   const share = Number(step?.params['contamination']?.value ?? 0.05);
-  const official = optionName('handle_outliers', 'method', 'isolation_forest');
+  const detector = String(step?.params['method']?.value ?? 'isolation_forest');
+  const official = optionName('handle_outliers', 'method', detector);
 
-  const set = (next: string, contamination = share): void => {
+  const set = (next: string, contamination = share, method = detector): void => {
     recordEdit('Unusual rows');
     useProject.setState((s) => {
       const rest = s.prepare.filter((x) => !isForest(x));
@@ -34,7 +36,7 @@ export function UnusualRows({ numeric, disabled }: { numeric: string[]; disabled
             type: 'handle_outliers',
             params: {
               columns: { value: numeric, source: 'user' },
-              method: { value: 'isolation_forest', source: 'user' },
+              method: { value: method, source: 'user' },
               action: { value: next, source: 'user' },
               contamination: { value: contamination, source: 'user' },
             },
@@ -63,6 +65,21 @@ export function UnusualRows({ numeric, disabled }: { numeric: string[]; disabled
             <option value="remove">Remove them from the training rows</option>
           </select>
         </label>
+        {action !== '' && (
+          <label>
+            How{' '}
+            <select
+              value={detector}
+              disabled={disabled}
+              onChange={(e) => set(action, share, e.target.value)}
+            >
+              <option value="isolation_forest">Isolation forest (rows easy to set apart)</option>
+              <option value="local_outlier_factor">
+                Local outlier factor (rows in a sparse area)
+              </option>
+            </select>
+          </label>
+        )}
         {action !== '' && (
           <label>
             Share treated as unusual{' '}

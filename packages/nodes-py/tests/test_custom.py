@@ -94,6 +94,24 @@ def test_mistakes_in_the_code_are_explained_in_plain_words(housing, code, mode, 
         run(housing, SPLIT, code_step(code, mode), *READY)
 
 
+def test_code_that_never_ends_is_stopped_with_a_message_and_the_engine_carries_on(housing):
+    import time
+
+    forever = "def transform(df):\n    while True:\n        pass\n"
+    began = time.perf_counter()
+    with pytest.raises(ValueError, match="E_CUSTOM_CODE.*longer than 1 seconds.*loop that never ends"):
+        run(housing, SPLIT, *READY, ("custom_code", {"code": forever, "mode": "each", "placement": "end", "timeLimitSeconds": 1}))
+    assert time.perf_counter() - began < 10
+    parts, _ = run(housing, SPLIT, *READY, code_step("def transform(df):\n    return df\n"))  # the next run is not affected
+    assert len(parts["train"]) > 0
+
+
+def test_a_slow_but_finite_loop_inside_the_limit_is_left_alone(housing):
+    quick = "def transform(df):\n    total = 0\n    for i in range(200000):\n        total += i\n    df['t'] = total\n    return df\n"
+    parts, _ = run(housing, SPLIT, *READY, ("custom_code", {"code": quick, "mode": "each", "placement": "end", "timeLimitSeconds": 30}))
+    assert (parts["train"]["t"] == sum(range(200000))).all()
+
+
 def test_the_code_can_use_pandas_numpy_the_target_and_the_seed_without_importing_them(housing):
     code = "def transform(df):\n    df['t'] = TARGET == 'expensive'\n    df['r'] = np.random.default_rng(SEED).random(len(df)) * 0 + pd.Series(1, index=df.index)\n    return df\n"
     parts, _ = run(housing, SPLIT, *READY, code_step(code))

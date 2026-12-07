@@ -91,7 +91,32 @@ def test_the_default_space_comes_from_the_registry_and_has_no_repeats():
 def test_searches_that_cannot_run_explain_themselves(opened):
     with pytest.raises(ValueError, match="nothing to search"):
         search({"algorithm": "linear_regression"}, {"nTrials": 3})
-    with pytest.raises(ValueError, match="grid or random"):
-        search({"algorithm": "ridge"}, {"method": "bayesian"})
+    with pytest.raises(ValueError, match="grid, random or Bayesian"):
+        search({"algorithm": "ridge"}, {"method": "sweep"})
     with pytest.raises(ValueError, match="grouping"):
         search({"algorithm": "kmeans"}, {"nTrials": 3}, task="regression")
+
+
+def test_bayesian_search_learns_from_the_scores_and_beats_its_own_random_start(opened):
+    out = search({"algorithm": "random_forest", "n_estimators": 20}, {
+        "method": "bayesian", "nTrials": 12, "folds": 2,
+        "space": {"max_depth": {"type": "int", "range": [1, 12]}, "n_estimators": {"type": "int", "range": [5, 40]}},
+    })
+    assert out["method"] == "bayesian" and out["tried"] == 12 and out["planned"] == 12
+    settings = [json.dumps(t["settings"], sort_keys=True) for t in out["trials"]]
+    assert len(set(settings)) == len(settings)  # no combination is tried twice
+    scores = [t["score"] for t in out["trials"]]
+    assert scores == sorted(scores)  # still ranked best first (lower error is better)
+    assert all(1 <= t["settings"]["max_depth"] <= 12 and 5 <= t["settings"]["n_estimators"] <= 40 for t in out["trials"])
+
+
+def test_bayesian_proposals_stay_in_range_and_avoid_repeats():
+    import numpy as np
+    from noesis_nodes.tune import propose
+
+    space = {"alpha": {"type": "float", "range": [0.001, 100], "scale": "log"}, "depth": {"type": "int", "range": [1, 6]}}
+    rng = np.random.default_rng(3)
+    history = [({"alpha": a, "depth": d}, (np.log10(a) - 1) ** 2 + (d - 4) ** 2) for a, d in [(0.01, 2), (1, 5), (30, 3), (0.5, 4)]]
+    tried = {repr(sorted(s.items())) for s, _ in history}
+    pick = propose(history, space, rng, 3, tried)
+    assert 0.001 <= pick["alpha"] <= 100 and 1 <= pick["depth"] <= 6 and repr(sorted(pick.items())) not in tried

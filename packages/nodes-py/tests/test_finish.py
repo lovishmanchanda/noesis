@@ -47,6 +47,24 @@ def test_explain_ranks_features_and_lists_the_worst_rows(housing):
     assert len(out["residuals"]["actual"]) == len(out["residuals"]["predicted"]) > 0
 
 
+def test_the_worst_rows_come_with_their_values_as_they_are_in_the_file(housing):
+    """The numbers the model saw are scaled and filled; the file row and the original values let a person find the row."""
+    train(housing, extra={"n_estimators": 20}, split=("split", {"shuffle": True}))
+    out = json.loads(session.explain_run("r1"))
+    assert out["worst"] and all("fileRow" in w and "original" in w for w in out["worst"])
+    for w in out["worst"]:
+        row = housing.iloc[w["fileRow"] - 2]  # row 1 of the file is the header
+        for column, value in w["original"].items():
+            if value is None:
+                assert pd.isna(row[column])
+            elif isinstance(value, (int, float)):
+                assert value == pytest.approx(float(row[column]), abs=1e-3)
+            else:
+                assert value == str(row[column])
+        assert w["actual"] == pytest.approx(float(row["price"]))  # it really is that row
+    assert "price" not in out["worst"][0]["original"]  # the answer is shown on its own, not as a column
+
+
 def test_explain_a_classifier_gives_a_confusion_matrix_that_adds_up(housing):
     _, outcome = train(housing, "logistic_regression", "classification", split=("split", {"strategy": "stratified"}))
     out = json.loads(session.explain_run("r1"))

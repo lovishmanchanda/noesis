@@ -84,6 +84,70 @@ def candidates(space: dict[str, dict[str, Any]], method: str, trials: int, seed:
     return out
 
 
+def _encode(settings: dict[str, Any], space: dict[str, dict[str, Any]]) -> np.ndarray:
+    """Settings as a point in the unit cube, so a model can compare them. Log-scaled settings use their logarithm."""
+    out = []
+    for name, entry in space.items():
+        value = settings[name]
+        if "values" in entry:
+            out.append(entry["values"].index(value) / max(1, len(entry["values"]) - 1))
+            continue
+        lo, hi = entry["range"]
+        if entry.get("scale") == "log":
+            out.append((math.log(value) - math.log(lo)) / (math.log(hi) - math.log(lo)))
+        else:
+            out.append((value - lo) / (hi - lo))
+    return np.clip(np.array(out, dtype=float), 0, 1)
+
+
+def _decode(point: np.ndarray, space: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    settings: dict[str, Any] = {}
+    for u, (name, entry) in zip(point, space.items()):
+        if "values" in entry:
+            settings[name] = entry["values"][int(round(u * (len(entry["values"]) - 1)))]
+            continue
+        lo, hi = entry["range"]
+        value = math.exp(math.log(lo) + u * (math.log(hi) - math.log(lo))) if entry.get("scale") == "log" else lo + u * (hi - lo)
+        settings[name] = _round(value, entry.get("type", "float"))
+    return settings
+
+
+def propose(history: list[tuple[dict[str, Any], float]], space: dict[str, dict[str, Any]], rng: np.random.Generator, seed: int, tried: set[str]) -> dict[str, Any]:
+    """The next settings to try, chosen where a Gaussian process fitted to the scores so far expects the
+    most improvement (expected improvement, minimising the loss). Falls back to a random draw when
+    there is too little to learn from or the pick has been tried."""
+    from scipy.stats import norm
+    from sklearn.gaussian_process import GaussianProcessRegressor
+    from sklearn.gaussian_process.kernels import ConstantKernel, Matern
+
+    d = len(space)
+
+    def fresh(points: np.ndarray) -> dict[str, Any] | None:
+        for p in points:
+            s = _decode(p, space)
+            if repr(sorted(s.items())) not in tried:
+                return s
+        return None
+
+    if len(history) >= 3:
+        x = np.array([_encode(s, space) for s, _ in history])
+        y = np.array([loss for _, loss in history])
+        gp = GaussianProcessRegressor(ConstantKernel(1.0) * Matern(nu=2.5, length_scale=np.ones(d) * 0.3), normalize_y=True, alpha=1e-6, n_restarts_optimizer=2, random_state=seed)
+        try:
+            gp.fit(x, y)
+            candidates_ = rng.random((600, d))
+            mean, spread = gp.predict(candidates_, return_std=True)
+            best = y.min()
+            z = (best - mean) / np.maximum(spread, 1e-9)
+            gain = (best - mean) * norm.cdf(z) + spread * norm.pdf(z)
+            chosen = fresh(candidates_[np.argsort(-gain)])
+            if chosen is not None:
+                return chosen
+        except Exception:  # noqa: BLE001 - a poor fit must never stop the search; fall through to a random draw
+            pass
+    return fresh(rng.random((200, d))) or _decode(rng.random(d), space)
+
+
 def search(pipeline: dict, source: pd.DataFrame, config: dict[str, Any], *, cache: Any, hashes: dict[str, str], cancelled: Any) -> dict[str, Any]:
     nodes = pipeline["nodes"]
     model_node = next((n for n in nodes if n["type"] == "model"), None)
@@ -98,8 +162,8 @@ def search(pipeline: dict, source: pd.DataFrame, config: dict[str, Any], *, cach
         raise ValueError("tune: searching settings is not available for grouping methods")
     metric = pipeline["task"].get("primaryMetric") or DEFAULT_METRICS[task][0]
     method = config.get("method", "random")
-    if method not in ("grid", "random"):
-        raise ValueError("tune: choose grid or random search")
+    if method not in ("grid", "random", "bayesian"):
+        raise ValueError("tune: choose grid, random or Bayesian search")
     trials = max(1, min(MAX_TRIALS, int(config.get("nTrials", 20))))
     folds = max(2, min(10, int(config.get("folds", 3))))
     limit = config.get("timeLimitSeconds")
@@ -124,11 +188,25 @@ def search(pipeline: dict, source: pd.DataFrame, config: dict[str, Any], *, cach
     )
     splits = list(splitter.split(x, target))
 
-    tried = candidates(space, method, trials, ctx.seed)
+    if not space:
+        raise ValueError("tune: there is nothing to search. Choose at least one setting and a range")
+    higher = metric not in LOWER_IS_BETTER
+    planned = candidates(space, method, trials, ctx.seed) if method != "bayesian" else None
+    rng = np.random.default_rng(ctx.seed)
+    seen: set[str] = set()
+    history: list[tuple[dict[str, Any], float]] = []
+    starts = max(3, min(6, trials // 3))  # a few random tries first, so the model has something to learn from
     started = time.perf_counter()
     rows: list[dict[str, Any]] = []
     stopped = None
-    for settings in tried:
+    for step in range(trials if planned is None else len(planned)):
+        if planned is not None:
+            settings = planned[step]
+        elif step < starts:
+            settings = _decode(rng.random(len(space)), space)
+        else:
+            settings = propose(history, space, rng, ctx.seed, seen)
+        seen.add(repr(sorted(settings.items())))
         if limit and time.perf_counter() - started > float(limit):
             stopped = "time_limit"
             break
@@ -145,13 +223,14 @@ def search(pipeline: dict, source: pd.DataFrame, config: dict[str, Any], *, cach
             value = compute_metrics(held, train.iloc[test_idx], [metric], ctx).get(metric)
             if value is not None and np.isfinite(value):
                 scores.append(float(value))
+        if scores:
+            history.append((settings, -float(np.mean(scores)) if higher else float(np.mean(scores))))
         rows.append({
             "settings": settings,
             "score": float(np.mean(scores)) if scores else None,
             "spread": float(np.std(scores)) if scores else None,
             "seconds": round(time.perf_counter() - began, 2),
         })
-    higher = metric not in LOWER_IS_BETTER
     ranked = sorted([r for r in rows if r["score"] is not None], key=lambda r: r["score"], reverse=higher)
     return {
         "algorithm": algorithm,
@@ -161,7 +240,7 @@ def search(pipeline: dict, source: pd.DataFrame, config: dict[str, Any], *, cach
         "folds": folds,
         "trials": ranked + [r for r in rows if r["score"] is None],
         "tried": len(rows),
-        "planned": len(tried),
+        "planned": trials if planned is None else len(planned),
         "stopped": stopped,
         "searched": list(space),
         "seconds": round(time.perf_counter() - started, 2),

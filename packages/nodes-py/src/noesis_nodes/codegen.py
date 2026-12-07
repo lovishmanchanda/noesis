@@ -213,14 +213,19 @@ class Writer:
     def handle_outliers(self, node: dict, p: dict) -> None:
         fn, method, cols = f"outliers_{_safe(node['id'])}", p["method"], p["columns"]
         action = p["action"]
-        if method == "isolation_forest":
+        if method in ("isolation_forest", "local_outlier_factor"):
             if action == "clip":
-                raise ValueError("E_INVALID_PARAM: the isolation forest can flag or remove rows, not clip them")
-            self.imports.add("from sklearn.ensemble import IsolationForest")
-            keep = ("    frame[\"outlier_isolation\"] = unusual.astype(\"int8\")" if action == "flag"
+                raise ValueError("E_INVALID_PARAM: this detector can flag or remove rows, not clip them")
+            if method == "isolation_forest":
+                self.imports.add("from sklearn.ensemble import IsolationForest")
+                make = f"IsolationForest(contamination={lit(p['contamination'])}, random_state=0)"
+            else:
+                self.imports.add("from sklearn.neighbors import LocalOutlierFactor")
+                make = f"LocalOutlierFactor(n_neighbors=max(2, min({lit(int(p['neighbors']))}, len(parts[\"train\"]) - 1)), contamination={lit(p['contamination'])}, novelty=True)"
+            keep = ("    frame[\"unusual_row\"] = unusual.astype(\"int8\")" if action == "flag"
                     else "    if part == \"train\":  # only training rows are removed\n        frame = frame[~unusual].reset_index(drop=True)")
-            self.add(f"Handle outliers (isolation forest, {action})", "Learns which rows look unusual from the training rows only.",
-                     f"OUTLIER_COLUMNS = {lit(cols)}\nforest = IsolationForest(contamination={lit(p['contamination'])}, random_state=0).fit(parts[\"train\"][OUTLIER_COLUMNS])\n\n\n"
+            self.add(f"Handle outliers ({method.replace('_', ' ')}, {action})", "Learns which rows look unusual from the training rows only.",
+                     f"OUTLIER_COLUMNS = {lit(cols)}\nforest = {make}.fit(parts[\"train\"][OUTLIER_COLUMNS])\n\n\n"
                      f"def {fn}(frame, part):\n    frame = frame.copy()\n    unusual = pd.Series(forest.predict(frame[OUTLIER_COLUMNS]) == -1, index=frame.index)\n"
                      f"{keep}\n    return frame\n\n\n{self.apply(fn, True)}")
             return

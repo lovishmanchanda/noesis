@@ -68,7 +68,7 @@ Reading the table:
 
 - **Iris** stays quiet except for the size warning and the honest finding that a baseline beats the forest and the network, which it does.
 - **Quiet where it should be:** nothing fired on Telco for correlation or leakage (C12), and no dataset triggered the rare-class rule (T04): the smallest class is 24% (Adult) and 26% (Telco), above the 10% limit, so the split rule S01 is the one that applies. The limit was left at 10%.
-- **Telco gets 15 identical "few categories" tips** (one per yes-or-no column). They are all in the "More" list and the Features screen applies them together, so they were left, but a single grouped suggestion would be calmer (backlog).
+- **Telco gets 15 identical "few categories" tips** (one per yes-or-no column). They are all in the "More" list and the Features screen applies them together, so they were left at first. Afterwards more than three such columns became one grouped suggestion that covers all of them.
 
 ## Scores that came out
 

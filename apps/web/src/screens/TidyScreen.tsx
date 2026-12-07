@@ -1,4 +1,5 @@
 import type { ColumnProfile } from '@noesis/engine-client';
+import { QualityCard } from '../components/QualityCard';
 import { count, percent } from '../components/ui';
 import { invalidateSplit } from '../state/actions';
 import { useProject } from '../state/project';
@@ -72,16 +73,21 @@ export function TidyScreen() {
     });
   }
 
+  const quality = <QualityCard profile={profile} roles={roles} />;
   if (cards.length === 0) {
     return (
-      <p className="notice info">
-        Nothing needs tidying. Duplicates, empty rows and columns that never change were not found.
-        You can continue.
-      </p>
+      <div className="stack">
+        {quality}
+        <p className="notice info">
+          Nothing needs tidying. Duplicates, empty rows and columns that never change were not
+          found. You can continue.
+        </p>
+      </div>
     );
   }
   return (
     <div className="stack">
+      {quality}
       <div className="row-between">
         <p className="muted">
           These fixes do not learn anything from the data, so they are safe to do before the split.

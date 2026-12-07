@@ -8,6 +8,7 @@ import { fetchTable } from '../state/preview';
 import { useProject, type PrepareStep } from '../state/project';
 import { requestRun, useRun } from '../state/run';
 import { recordEdit } from '../state/suggestions';
+import { CodeEditor } from './CodeEditor';
 import { TableView } from './TableView';
 
 const MODES: [CodeTemplate['mode'], string, string][] = [
@@ -41,7 +42,15 @@ const firstFree = (steps: PrepareStep[]): string => {
   return `p${n}`;
 };
 
-function asStep(id: string, code: string, mode: string, placement: string): PrepareStep {
+const DEFAULT_LIMIT = 120;
+
+function asStep(
+  id: string,
+  code: string,
+  mode: string,
+  placement: string,
+  limit = DEFAULT_LIMIT,
+): PrepareStep {
   return {
     id,
     type: 'custom_code',
@@ -49,6 +58,9 @@ function asStep(id: string, code: string, mode: string, placement: string): Prep
       code: { value: code, source: 'user' },
       mode: { value: mode, source: 'user' },
       placement: { value: placement, source: 'user' },
+      ...(limit !== DEFAULT_LIMIT
+        ? { timeLimitSeconds: { value: limit, source: 'user' as const } }
+        : {}),
     },
   };
 }
@@ -65,6 +77,7 @@ export function CodeWindow() {
   const [code, setCode] = useState(BLANK);
   const [mode, setMode] = useState<CodeTemplate['mode']>('each');
   const [placement, setPlacement] = useState<CodeTemplate['placement']>('end');
+  const [limit, setLimit] = useState(DEFAULT_LIMIT);
   const [editing, setEditing] = useState<string | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -75,7 +88,7 @@ export function CodeWindow() {
 
   const candidate = (): { next: PrepareStep[]; id: string } => {
     const id = editing ?? firstFree(project.prepare);
-    const step = asStep(id, code, mode, placement);
+    const step = asStep(id, code, mode, placement, limit);
     return {
       id,
       next: editing
@@ -159,22 +172,7 @@ export function CodeWindow() {
             ))}
           </select>
         </label>
-        <textarea
-          className="code-editor"
-          aria-label="Python code"
-          spellCheck={false}
-          value={code}
-          rows={16}
-          onChange={(e) => setCode(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== 'Tab') return;
-            e.preventDefault();
-            const el = e.currentTarget;
-            const at = el.selectionStart;
-            setCode(code.slice(0, at) + '    ' + code.slice(el.selectionEnd));
-            requestAnimationFrame(() => el.setSelectionRange(at + 4, at + 4));
-          }}
-        />
+        <CodeEditor label="Python code" value={code} onChange={setCode} problem={problem} />
         <div className="row">
           <label>
             What it may do{' '}
@@ -195,6 +193,18 @@ export function CodeWindow() {
               <option value="end">At the end (everything is numbers)</option>
               <option value="before_encoding">Before text is turned into numbers</option>
             </select>
+          </label>
+          <label>
+            Stop after{' '}
+            <input
+              type="number"
+              min={1}
+              max={3600}
+              value={limit}
+              style={{ width: 80 }}
+              onChange={(e) => setLimit(Math.max(1, Math.min(3600, Number(e.target.value) || 1)))}
+            />{' '}
+            seconds
           </label>
         </div>
         <p className="muted small">{modeHelp}</p>
@@ -242,6 +252,7 @@ export function CodeWindow() {
                       setCode(String(s.params['code']?.value ?? ''));
                       setMode((s.params['mode']?.value as typeof mode) ?? 'each');
                       setPlacement((s.params['placement']?.value as typeof placement) ?? 'end');
+                      setLimit(Number(s.params['timeLimitSeconds']?.value ?? DEFAULT_LIMIT));
                       setEditing(s.id);
                       setView(null);
                       setProblem(null);

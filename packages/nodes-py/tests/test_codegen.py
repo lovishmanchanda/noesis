@@ -116,6 +116,10 @@ CASES = {
          ("derive_feature", {"kind": "rolling_mean", "newName": "rooms_avg", "sourceColumns": ["rooms"], "window": 4}),
          ("impute", {"columns": ["income_before", "rooms_avg"], "strategy": "median"}),
          ("encode", {"columns": ["city"]}), ("scale", {}), ("model", {"algorithm": "ridge"}), ("validate", {"method": "holdout"})], "regression", None),
+    "local-outlier-factor-remove": (
+        [("split", {}), ("impute", {"columns": ["age", "income", "rooms", "area"], "strategy": "median"}),
+         ("handle_outliers", {"columns": ["income", "rooms", "area"], "method": "local_outlier_factor", "contamination": 0.08, "neighbors": 12, "action": "remove"}),
+         ("encode", {"columns": ["city"]}), ("scale", {}), ("model", {"algorithm": "ridge"}), ("validate", {"method": "holdout"})], "regression", None),
     "isolation-forest-flag": (
         [("split", {}), ("impute", {"columns": ["age", "income", "rooms", "area"], "strategy": "mean"}),
          ("handle_outliers", {"columns": ["income", "rooms", "area"], "method": "isolation_forest", "action": "flag"}),

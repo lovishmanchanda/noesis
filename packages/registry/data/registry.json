@@ -192,7 +192,7 @@
         },
         "method": {
           "type": "enum",
-          "options": ["iqr", "zscore", "percentile", "isolation_forest"],
+          "options": ["iqr", "zscore", "percentile", "isolation_forest", "local_outlier_factor"],
           "default": "iqr",
           "level": "basic",
           "label": "How to spot outliers",
@@ -201,7 +201,8 @@
             "iqr": "Tukey fences (IQR rule)",
             "zscore": "scipy.stats.zscore",
             "percentile": "numpy.percentile with Series.clip",
-            "isolation_forest": "IsolationForest"
+            "isolation_forest": "IsolationForest",
+            "local_outlier_factor": "LocalOutlierFactor(novelty=True)"
           }
         },
         "threshold": {
@@ -258,11 +259,24 @@
           "max": 0.5,
           "when": {
             "param": "method",
-            "equals": "isolation_forest"
+            "in": ["isolation_forest", "local_outlier_factor"]
           },
           "level": "basic",
           "label": "Share of rows to treat as unusual",
-          "help": "The isolation forest looks at all the chosen columns together and marks about this share of the training rows as unusual. It can flag or remove rows; clipping needs a range, so it is not available."
+          "help": "The detector looks at all the chosen columns together and marks about this share of the training rows as unusual. It can flag or remove rows; clipping needs a range, so it is not available."
+        },
+        "neighbors": {
+          "type": "int",
+          "default": 20,
+          "min": 2,
+          "max": 200,
+          "when": {
+            "param": "method",
+            "equals": "local_outlier_factor"
+          },
+          "level": "advanced",
+          "label": "Neighbours compared",
+          "help": "A row is unusual when it is much less crowded than its nearest neighbours. Fewer neighbours look more locally."
         }
       }
     },
@@ -1013,6 +1027,15 @@
           "level": "basic",
           "label": "Where it runs",
           "help": "Before encoding: text columns are still text, so the code can clean or parse them. End: after every other step, when all columns are numbers."
+        },
+        "timeLimitSeconds": {
+          "type": "int",
+          "default": 120,
+          "min": 1,
+          "max": 3600,
+          "level": "advanced",
+          "label": "Stop after (seconds)",
+          "help": "Each time the code runs it is stopped with a message if it takes longer than this. It catches loops that never end in your own Python; one long call into a library such as numpy cannot be interrupted until it returns."
         }
       }
     }

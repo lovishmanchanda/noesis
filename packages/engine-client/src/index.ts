@@ -131,7 +131,7 @@ export interface SearchSetting {
 }
 
 export interface SearchConfig {
-  method: 'grid' | 'random';
+  method: 'grid' | 'random' | 'bayesian';
   nTrials: number;
   folds: number;
   /** Stops starting new trials after this many seconds. */
@@ -175,7 +175,7 @@ export interface SearchResult {
   algorithm: string;
   metric: string;
   higherIsBetter: boolean;
-  method: 'grid' | 'random';
+  method: 'grid' | 'random' | 'bayesian';
   folds: number;
   trials: SearchTrial[];
   tried: number;
@@ -213,6 +213,10 @@ export interface Explanation {
     error?: number;
     confidence?: number;
     values: Record<string, number | string | null>;
+    /** The row number in the file (the header is row 1), when it can be told. */
+    fileRow?: number;
+    /** The same row as it was in the file, before filling, encoding or scaling. */
+    original?: Record<string, number | string | null>;
   }[];
 }
 
