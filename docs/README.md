@@ -22,6 +22,7 @@ A browser-based, no-code way to do what people usually do in Jupyter notebooks: 
 | 14 | [backlog.md](planning/backlog.md) | Every known limit, untested area and future item, with when to deal with it | updated every phase |
 | 15 | [finish.md](design/finish.md) | How Explain, the final test, export and predicting for new rows work | built, tested on one machine |
 | 16 | [capabilities.md](capabilities.md) | What the tool does today, what it cannot do yet, how to add a model | updated every phase |
+| 18 | [own-code.md](design/own-code.md) | Writing your own Python for the table, and the window that shows the data changing with a version history | built, tried on one machine |
 | 17 | [rule-audit.md](research/rule-audit.md) | The suggestions run on five public datasets, what it found and what was changed | done on one machine |
 
 The experiment code is in [experiments/engine-spike](../experiments/engine-spike); run instructions for another machine are in [experiments/engine-spike/WINDOWS.md](../experiments/engine-spike/WINDOWS.md).

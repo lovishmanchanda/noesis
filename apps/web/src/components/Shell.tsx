@@ -4,6 +4,9 @@ import { useEngine } from '../state/engine';
 import { nearlyFull, useStorageUse } from '../state/meter';
 import { useTabs } from '../state/tabs';
 import { useUi } from '../state/ui';
+import { useDock } from '../state/dock';
+import { CodeWindow } from './CodeWindow';
+import { DataWindow } from './DataWindow';
 import { Help } from './Help';
 import { Stepper } from './Stepper';
 import { SuggestionsPanel } from './SuggestionsPanel';
@@ -38,6 +41,9 @@ export function Shell({
   children,
 }: ShellProps) {
   const { screen, back } = useUi();
+  const mode = useUi((s) => s.mode);
+  const dock = useDock((d) => d.panel);
+  const showDock = dock === 'data' || (dock === 'code' && mode === 'expert');
   const [panelOpen, setPanelOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const def = screenDef(screen);
@@ -55,7 +61,7 @@ export function Shell({
     heading.current?.focus();
   }, [screen]);
   return (
-    <div className="shell">
+    <div className={`shell${showDock ? ' dock-open' : ''}`}>
       <a className="skip-link" href="#main">
         Skip to the page
       </a>
@@ -130,6 +136,14 @@ export function Shell({
           </div>
         </div>
       </main>
+      {showDock && (
+        <section
+          className="dock"
+          aria-label={dock === 'data' ? 'Data and versions' : 'Your own code'}
+        >
+          {dock === 'data' ? <DataWindow /> : <CodeWindow />}
+        </section>
+      )}
       <SuggestionsPanel screen={screen} open={panelOpen} />
     </div>
   );

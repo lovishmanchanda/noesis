@@ -147,6 +147,29 @@ export interface SearchTrial {
   seconds: number;
 }
 
+/** One column of a table preview: how it differs from the step before. */
+export interface TableColumn {
+  name: string;
+  dtype: ColumnDtype;
+  status: 'new' | 'changed' | 'same';
+}
+
+/** The first rows of the table as it leaves one step. The test rows are never part of it. */
+export interface TableView {
+  node: string;
+  type: string;
+  part: 'all' | 'train' | 'validation';
+  /** Rows in each part that can be shown (the test rows are not listed). */
+  partRows: Record<string, number>;
+  /** Rows in the same part before this step, or null for the first step. */
+  previousRows: number | null;
+  columns: TableColumn[];
+  removedColumns: string[];
+  /** Columns that did not fit in the view. */
+  moreColumns: number;
+  rows: (string | number | boolean | null)[][];
+}
+
 /** Settings tried by cross-validation on the training rows, best first. */
 export interface SearchResult {
   algorithm: string;
@@ -264,6 +287,14 @@ export interface Engine {
     hashes: Record<string, string>,
     config: SearchConfig,
   ): Promise<SearchResult>;
+  /** The first rows of the table as it leaves one step, and what changed since the step before. */
+  tableAfter(
+    pipeline: string,
+    hashes: Record<string, string>,
+    node: string,
+    part: 'train' | 'validation' | 'all',
+    rows: number,
+  ): Promise<TableView>;
   /** Whether a trained run is still in the engine's memory (it is not after a reload). */
   hasRun(runId: string): Promise<boolean>;
   /** What the model relies on and where it fails, on validation rows. */

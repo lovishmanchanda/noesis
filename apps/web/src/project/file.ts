@@ -1,6 +1,11 @@
 import { MODELS } from '../pipeline/models';
 import { SCREENS, type ScreenId } from '../screens';
-import { PREPARE_TYPES, initialProject, type ProjectState } from '../state/project';
+import {
+  PREPARE_TYPES,
+  initialProject,
+  type PrepareStep,
+  type ProjectState,
+} from '../state/project';
 
 /**
  * The project file: the choices made so far, without the data. Open it, add the same CSV file
@@ -61,6 +66,10 @@ export function toProjectFile(state: ProjectState, now = new Date()): ProjectFil
     },
   };
 }
+
+/** The steps of a project that run Python code. Code that came in a file is read before it runs. */
+export const codeStepsOf = (project: { prepare: PrepareStep[] }): PrepareStep[] =>
+  project.prepare.filter((s) => s.type === 'custom_code');
 
 export type ParsedProjectFile = { ok: true; file: ProjectFile } | { ok: false; reason: string };
 

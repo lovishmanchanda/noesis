@@ -87,10 +87,13 @@ NOESIS offers a deliberately narrow slice of what pandas and scikit-learn can do
 | 7 | Encoding that uses the target (`TargetEncoder`), with cross-fitting so the training rows do not leak their own answers | done |
 | 8 | Choosing a different scaling for each column | done (filling and encoding were already per column) |
 | 9 | Isolation forest for unusual rows, lag and rolling columns, TF-IDF for text columns | done (local outlier factor not built) |
-| 10 | Resampling for very uneven classes (SMOTE and similar) | not built: imbalanced-learn is not in the browser engine, so it would be written by hand |
+| 10 | Resampling for very uneven classes (SMOTE and similar) | done as templates for the user's own code (imbalanced-learn is not in the browser engine) |
 | 11 | CatBoost | not possible today: it is not in the browser engine. LightGBM is, and is built |
 
-What is left is listed in the [backlog](backlog.md) (B29 to B34).
+| 12 | A window for the user's own Python, with templates and a safe way to run it | done ([own-code.md](../design/own-code.md)) |
+| 13 | A data window showing the table after any step, and a version history to look at or go back to | done |
+
+What is left is listed in the [backlog](backlog.md) (B29 to B34, B44 to B47).
 
 **Clean-up after every phase.** When a phase is merged, run `pnpm clean` and then `pnpm clean:yes` (see [CONTRIBUTING.md](../../CONTRIBUTING.md)), so generated data, caches, logs, archives and scratch files never pile up, and check that nothing was written outside the repository folder.
 

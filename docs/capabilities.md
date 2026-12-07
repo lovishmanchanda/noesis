@@ -89,6 +89,11 @@ Every option shows the name of what it runs in its library (`StandardScaler`, `O
 - Export: a model bundle (zip with the model, the preparation, a predict command, the model card, pinned library versions), a plain pandas and scikit-learn Python script that redoes every step and gives the same scores, a Jupyter notebook of the same code, and a model card. Predict for a new CSV or one typed row, on your computer.
 - Expert mode: copy the pipeline JSON, and check that the run reproduces (the model is trained again and the scores compared).
 
+**Your own code, and the data window**
+- **Your own code (Expert mode):** a Code window for Python with pandas and numpy: oversampling (a SMOTE-style template is included), filters, formulas, cleaning text, or limits learned from the training rows. Three modes (change each part separately, change the training rows only, learn from the training rows then change everything) keep it from reading the test rows. It runs in the browser with no network, is tried on a copy first, shows a plain message with the line number when it fails, and is written into the exported script as it is. Details in [own-code.md](design/own-code.md).
+- **Data and versions:** a window that shows the table after any step, with new and changed columns marked, refreshed as steps are added. The test rows are never shown. Every change is kept as a version: look at the data as it was, or go back to it (going back is kept too, so nothing is lost). The last 40 versions are saved with the project.
+- **Code in a project file** is shown and must be allowed before it runs.
+
 **Help and safety nets:** a Help panel (what the splits mean, why the split comes first, the scores, overfitting, where your data lives); a skip link and focus that follows you to each screen's title; a numbers table under every training chart; a line at the top when something large is downloading for the first time; a message instead of a blank page if a screen fails to draw; a warning when NOESIS is open in a second tab or the browser's storage is nearly full; and plain messages when the browser cannot run the engine at all (no WebAssembly, no workers, an insecure address) or lacks isolation (Stop then restarts the engine, about a second).
 
 **Modes:** Guided (explanations, basic settings, all suggestions) and Expert (every setting, only warnings and above, free navigation). Light and dark themes.
@@ -104,7 +109,7 @@ Every option shows the name of what it runs in its library (`StandardScaler`, `O
 | **Models not in the list**: for example CatBoost (not available in the browser engine), Gaussian processes, discriminant analysis, ordinal and multi-label models | none is built in. They are small additions (see below), but each needs a Model card, presets, a guard and tests |
 | **More than one target column**, joining several tables | one table, one target |
 | **Other file types** (Excel, Parquet, JSON, a database) | CSV only |
-| **Handling of very uneven classes by resampling** (SMOTE and similar) | the tool suggests class weights where a model has them. The imbalanced-learn library is not in the browser engine, so SMOTE would be written by hand |
+| **A built-in SMOTE step** | the imbalanced-learn library is not in the browser engine. A SMOTE-style template for your own code is included, and class weights are suggested where a model has them |
 | **Very large files**: loading and profiling 1 million rows by 50 columns worked, but nothing larger was tried, and training time and memory are estimated, not measured on big files | an optional local companion (speed, GPU, big files) is designed, not built |
 | **GPU** | only through the companion |
 | **ONNX export, an HTML or PDF report, a fairness check** | after version 1 |

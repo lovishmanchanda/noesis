@@ -35,6 +35,10 @@ export const HELP: { title: string; body: string }[] = [
     body: 'The file is read on this computer and is never uploaded. Your work is saved in this browser as you go. Save project file keeps your choices (not the data) as a file you can open later with the same CSV. Clearing the browser’s site data clears the saved work.',
   },
   {
+    title: 'Your own code, and going back',
+    body: 'In Expert mode the Code button opens a place to write Python for the table, for example to oversample a rare class. It runs in your browser on your data, with no network, and cannot see the test rows. The Data and versions button shows the data after any step, with new and changed columns marked, and lists every change you made so you can look at the data as it was or go back to it. The test rows are never shown there.',
+  },
+  {
     title: 'If something looks stuck',
     body: 'The first model that needs the modelling library downloads about 20 MB once; a line at the top says so. Stop ends a run, and the page is ready again. If a screen shows an error, it names the code and what to try; reloading the page keeps your saved work.',
   },

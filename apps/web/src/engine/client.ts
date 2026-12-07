@@ -12,6 +12,7 @@ import {
   type PredictCsvResult,
   type PredictRowResult,
   type SearchConfig,
+  type TableView,
   type SearchResult,
   type TrainOutcome,
   type TrainRequest,
@@ -163,6 +164,22 @@ export class BrowserEngine implements Engine {
       pipeline,
       JSON.stringify(hashes),
       JSON.stringify(config),
+    ]);
+  }
+
+  tableAfter(
+    pipeline: string,
+    hashes: Record<string, string>,
+    node: string,
+    part: 'train' | 'validation' | 'all',
+    rows: number,
+  ): Promise<TableView> {
+    return this.call<TableView>('table_after', [
+      pipeline,
+      JSON.stringify(hashes),
+      node,
+      part,
+      String(rows),
     ]);
   }
 

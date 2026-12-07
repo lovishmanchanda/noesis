@@ -41,6 +41,7 @@ export type CallName =
   | 'has_run'
   | 'explain_run'
   | 'tune_search'
+  | 'table_after'
   | 'test_run'
   | 'predict_csv'
   | 'predict_row'
