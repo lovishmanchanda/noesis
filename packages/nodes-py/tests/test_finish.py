@@ -74,6 +74,26 @@ def test_explain_a_classifier_gives_a_confusion_matrix_that_adds_up(housing):
     assert set(outcome["classRecall"]) == {"0", "1"}
 
 
+def test_a_two_class_model_gets_roc_and_precision_recall_curves(housing):
+    train(housing, "logistic_regression", "classification", split=("split", {"strategy": "stratified"}))
+    out = json.loads(session.explain_run("r1"))
+    curves = out["curves"]
+    assert curves["positive"] == "1" and 0 < curves["share"] < 1
+    roc = curves["roc"]
+    assert roc["fpr"][0] == 0 and roc["fpr"][-1] == 1 and roc["tpr"][-1] == 1 and len(roc["fpr"]) == len(roc["tpr"]) <= 120
+    assert roc["fpr"] == sorted(roc["fpr"]) and 0.5 < roc["auc"] <= 1
+    pr = curves["pr"]
+    assert len(pr["recall"]) == len(pr["precision"]) and pr["recall"][0] == 1 and 0 < pr["average"] <= 1
+
+
+def test_a_number_model_gets_a_histogram_of_its_errors_and_no_curves(housing):
+    train(housing, extra={"n_estimators": 20})
+    out = json.loads(session.explain_run("r1"))
+    hist = out["errorHistogram"]
+    assert len(hist["edges"]) == len(hist["counts"]) + 1 and sum(hist["counts"]) == out["rows"]
+    assert "curves" not in out
+
+
 def test_the_test_set_opens_once_and_a_second_look_needs_a_reason(housing):
     train(housing)
     first = json.loads(session.test_run("r1", json.dumps(["rmse", "r2"])))

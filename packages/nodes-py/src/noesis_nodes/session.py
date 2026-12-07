@@ -227,6 +227,20 @@ def table_after(pipeline_json: str, hashes_json: str, node_id: str, part: str = 
     return _dump(describe(node, result.outputs[node_id].parts, before, part, max(1, min(int(rows), 200)), 60))
 
 
+def chart_data(pipeline_json: str, hashes_json: str, node_id: str, config_json: str) -> str:
+    """Points and summaries for the Explore charts, from the training rows as they leave one step."""
+    from .charts import chart
+
+    pipeline = json.loads(pipeline_json)
+    nodes = {n["id"]: n for n in pipeline["nodes"]}
+    if node_id not in nodes:
+        raise ValueError(f"E_INVALID_PARAM: there is no step {node_id!r}")
+    result = run_pipeline(pipeline, _require(), hashes=json.loads(hashes_json), cache=_cache, want={node_id}, cancelled=_is_cancelled, viz="off")
+    parts = result.outputs[node_id].parts
+    frame = parts["train"] if "train" in parts else parts["all"]
+    return _dump(chart(frame, json.loads(config_json), int((pipeline.get("project") or {}).get("seed", 0) or 0)))
+
+
 def has_run(run_id: str) -> bool:
     """Whether this run's model is still in memory. After a reload it is not, and the page trains it again."""
     return run_id in _runs

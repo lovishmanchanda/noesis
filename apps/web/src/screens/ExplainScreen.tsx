@@ -1,5 +1,6 @@
 import type { Explanation } from '@noesis/engine-client';
 import { useEffect, useState } from 'react';
+import { ExplainGraphs } from '../components/ExplainGraphs';
 import { ConfusionMatrix } from '../components/finish/ConfusionMatrix';
 import { Scatter } from '../components/finish/Scatter';
 import { Bars } from '../components/train/Bars';
@@ -274,6 +275,8 @@ export function ExplainScreen() {
           </section>
         )}
       </div>
+
+      <ExplainGraphs explanation={explanation} />
 
       <section className="card stack" aria-label="Where it fails">
         <h2>Where it fails</h2>

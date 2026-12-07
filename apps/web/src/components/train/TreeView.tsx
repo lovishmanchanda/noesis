@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { TreeNodeView } from '../../training/events';
 
 const NODE_W = 72;
@@ -70,12 +71,28 @@ export function TreeView({
   levels?: number;
   summary?: { nodes: number; depth: number; leaves: number } | undefined;
 }) {
-  const nodes = all.filter((n) => n.depth < levels);
+  const deepest = all.reduce((m, n) => Math.max(m, n.depth + 1), 0);
+  const [chosen, setChosen] = useState(levels);
+  const shownLevels = Math.min(chosen, Math.max(1, deepest));
+  const nodes = all.filter((n) => n.depth < shownLevels);
   if (nodes.length === 0) return <p className="muted">The tree appears when training ends.</p>;
   const { placed, width, height } = place(nodes);
   const byId = new Map(placed.map((n) => [n.nodeId, n]));
   return (
     <figure className="chart tree">
+      {deepest > 2 && (
+        <label className="field inline">
+          <span>Levels shown</span>
+          <select value={shownLevels} onChange={(e) => setChosen(Number(e.target.value))}>
+            {Array.from({ length: Math.min(deepest, 8) - 1 }, (_, i) => i + 2).map((n) => (
+              <option key={n} value={n}>
+                {n}
+                {n === Math.min(deepest, 8) && deepest <= 8 ? ' (all)' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <svg
         viewBox={`-4 -4 ${width + 8} ${height + 8}`}
         role="img"
@@ -114,7 +131,7 @@ export function TreeView({
       </svg>
       <figcaption className="muted small">
         {summary
-          ? `Top ${levels} levels of ${summary.nodes} nodes (${summary.leaves} leaves, ${summary.depth} levels deep). `
+          ? `Top ${shownLevels} levels of ${summary.nodes} nodes (${summary.leaves} leaves, ${summary.depth} levels deep). `
           : ''}
         <span className="replay-tag">replay of the learned structure</span>
       </figcaption>

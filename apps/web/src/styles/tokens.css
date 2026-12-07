@@ -28,6 +28,16 @@
   --border-strong: #7a839d;
   --scroll-shadow: rgb(18 23 43 / 0.18);
 
+  /* Colours for the groups in a chart, in a fixed order. Violet is first because it is the brand. */
+  --chart-1: #5b4fd6;
+  --chart-2: #0f8f8a;
+  --chart-3: #d98a1a;
+  --chart-4: #d4533b;
+  --chart-5: #3b82c4;
+  --chart-6: #9a5bb5;
+  --chart-7: #6b8e23;
+  --chart-8: #7a839d;
+
   --accent-fill: #5b4fd6;
   --accent-on: #ffffff;
   --accent-text: #5b4fd6;
@@ -60,6 +70,15 @@
   --border: #27304a;
   --border-strong: #5d6785;
   --scroll-shadow: rgb(0 0 0 / 0.6);
+
+  --chart-1: #8e82f5;
+  --chart-2: #3fc2b8;
+  --chart-3: #f0b35a;
+  --chart-4: #ff8a80;
+  --chart-5: #6cb0f0;
+  --chart-6: #c792e0;
+  --chart-7: #a8c75a;
+  --chart-8: #9aa3bd;
 
   --accent-fill: #8e82f5;
   --accent-on: #14121f;

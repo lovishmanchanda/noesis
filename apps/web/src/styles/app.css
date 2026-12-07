@@ -1593,3 +1593,77 @@ input[type='file']::file-selector-button {
 input[type='file']:hover::file-selector-button {
   background: var(--surface-0);
 }
+
+.phone-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--warning-text);
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+  color: var(--warning-text);
+}
+.phone-notice p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+/* Graphs */
+.chart .bar-fill {
+  fill: var(--chart-1);
+  fill-opacity: 0.85;
+}
+.chart .bar-fill:hover {
+  fill-opacity: 1;
+}
+.chart .mark-median {
+  stroke: var(--chart-2);
+  stroke-width: 2;
+}
+.chart .mark-mean {
+  stroke: var(--chart-3);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+.chart .whisker {
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+}
+.chart .mean-dot {
+  fill: var(--surface-1);
+  stroke: var(--text-secondary);
+}
+.chart .cell-value {
+  fill: var(--text-primary);
+  font-size: 10px;
+}
+.legend.swatch::before {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--swatch, var(--chart-1));
+}
+.legend.median::before {
+  background: var(--chart-2);
+}
+.legend.mean::before {
+  background: var(--chart-3);
+}
+.field.inline {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+}
+.dimmed {
+  opacity: 0.6;
+  transition: opacity 0.15s;
+}
+.chart .reference {
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}

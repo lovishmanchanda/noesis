@@ -1,4 +1,4 @@
-import type { TableView } from '@noesis/engine-client';
+import type { ChartData, ChartRequest, TableView } from '@noesis/engine-client';
 import { nodeHashes } from '@noesis/schema';
 import { buildEarlyPipeline } from '../pipeline/build';
 import { restoreCache } from './cache';
@@ -23,4 +23,18 @@ export async function fetchTable(
   const hashes = await nodeHashes(pipeline, await getDataKey());
   await restoreCache(hashes);
   return getEngine().tableAfter(JSON.stringify(pipeline), hashes, node, part, rows);
+}
+
+/**
+ * Points or a summary for one chart of the training rows, taken just after the split. The test
+ * rows are not in them. Steps that did not change come from the result cache.
+ */
+export async function fetchChart(project: ProjectState, request: ChartRequest): Promise<ChartData> {
+  const { pipeline, issues } = buildEarlyPipeline(project);
+  if (issues.length > 0) throw new Error(issues[0]?.message ?? 'The choices are not complete yet');
+  const split = pipeline.nodes.find((n) => n.type === 'split');
+  if (!split) throw new Error('Make the split first. The charts look at the training rows.');
+  const hashes = await nodeHashes(pipeline, await getDataKey());
+  await restoreCache(hashes);
+  return getEngine().chartData(JSON.stringify(pipeline), hashes, split.id, request);
 }

@@ -119,6 +119,19 @@ export function FeaturesScreen() {
     ]);
   };
 
+  const undoDateParts = (name: string): Promise<void> => {
+    const parts = project.prepare.filter(
+      (s) =>
+        s.type === 'derive_feature' &&
+        Array.isArray(s.params['sourceColumns']?.value) &&
+        (s.params['sourceColumns']?.value as string[]).includes(name),
+    );
+    return applyPatchAs(`Use “${name}” as it is again`, [
+      ...parts.map((s) => ({ op: 'removeNode' as const, node: s.id })),
+      { op: 'setColumnRole' as const, column: name, role: 'feature' as const },
+    ]);
+  };
+
   return (
     <div className="stack">
       <div className="row-between">
@@ -227,7 +240,17 @@ export function FeaturesScreen() {
                 <span className="mono">{c.name}</span>
                 <span className="muted">{TYPE_LABEL[c.dtype]}</span>
                 {hasParts(c.name) ? (
-                  <span className="after-note">split into year, month and weekday</span>
+                  <>
+                    <span className="after-note">split into year, month and weekday</span>
+                    <button
+                      type="button"
+                      className="quiet"
+                      disabled={running}
+                      onClick={() => void undoDateParts(c.name)}
+                    >
+                      Undo the split
+                    </button>
+                  </>
                 ) : (
                   <button
                     type="button"
