@@ -205,7 +205,9 @@ export function CompareScreen() {
                     <td>
                       <button
                         type="button"
-                        className={r.runId === project.candidate ? 'primary' : ''}
+                        className={
+                          r.runId === project.candidate || !project.candidate ? 'primary' : ''
+                        }
                         onClick={() => useProject.setState({ candidate: r.runId })}
                       >
                         {r.runId === project.candidate ? 'Chosen' : 'Choose'}

@@ -6,7 +6,7 @@ describe('screen status', () => {
     expect(screenStatus('project', 'project', []).status).toBe('current');
     expect(screenStatus('data', 'project', [])).toMatchObject({
       status: 'locked',
-      reason: 'Finish "Project" first.',
+      reason: 'Press Next on "Project" to open this step.',
     });
     expect(screenStatus('data', 'project', ['project']).status).toBe('todo');
   });
@@ -25,7 +25,7 @@ describe('screen status', () => {
       ),
     ).toMatchObject({
       status: 'locked',
-      reason: 'Finish "Explain" first.',
+      reason: 'Press Next on "Explain" to open this step.',
     });
     expect(
       screenStatus(

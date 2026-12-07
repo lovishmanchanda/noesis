@@ -3,7 +3,7 @@ import { paramSpecs } from '@noesis/registry';
 import { validatePipeline } from '@noesis/schema';
 import { describe, expect, it } from 'vitest';
 import { buildTrainingPipeline } from '../src/pipeline/build';
-import { MODELS, choose, modelsFor, type Preset } from '../src/pipeline/models';
+import { FAMILIES, MODELS, choose, modelsFor, type Preset } from '../src/pipeline/models';
 import { initialProject, type ProjectState } from '../src/state/project';
 
 const col = (name: string): ColumnProfile => ({
@@ -81,5 +81,12 @@ describe('the model catalogue', () => {
         }
       }
     }
+  });
+});
+
+describe('model families', () => {
+  it('put every model in exactly one family, so none is hidden on the Model screen', () => {
+    const listed = FAMILIES.flatMap((f) => f.ids).filter((id) => MODELS.some((m) => m.id === id));
+    expect([...listed].sort()).toEqual(MODELS.map((m) => m.id).sort());
   });
 });

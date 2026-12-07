@@ -8,7 +8,7 @@ import { useProject } from '../state/project';
 import { requestRun, useRun } from '../state/run';
 import { UnusualRows } from '../components/UnusualRows';
 import { useUi } from '../state/ui';
-import { applyAction, recordEdit, useSuggestions } from '../state/suggestions';
+import { applyAllFirst, recordEdit, useSuggestions } from '../state/suggestions';
 import { featureColumns, trainProfileOf, unfilled } from './shared';
 
 const isNumber = (c: ColumnProfile): boolean => c.dtype === 'int' || c.dtype === 'float';
@@ -116,11 +116,7 @@ export function MissingScreen() {
           <button
             type="button"
             disabled={running}
-            onClick={() =>
-              void (async () => {
-                for (const s of fills) if (s.actions[0]) await applyAction(s, s.actions[0]);
-              })()
-            }
+            onClick={() => void applyAllFirst('Use the suggested fills', fills)}
           >
             Use the suggested fills
           </button>

@@ -279,6 +279,10 @@ export function applyEvent(state: VisualState, e: TrainingEvent): VisualState {
       break;
     case 'run_finished':
       state.status = d['status'] as VisualState['status'];
+      // A finished run used every step. One that never reported was restored whole from the
+      // cache, so it is shown as reused rather than as still waiting.
+      if (state.status === 'succeeded')
+        for (const n of state.nodes) if (n.status === 'waiting') n.status = 'cached';
       break;
     default:
       break;

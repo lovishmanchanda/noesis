@@ -308,6 +308,39 @@ export const modelName = (id: string): string => modelInfo(id)?.name ?? id.repla
 const TASK = { number: 'regression', category: 'classification' } as const;
 
 /** The models that suit what the user wants to find out. Grouping rows has none in this release. */
+/** The models, grouped by how they work, so a long list reads as a few short ones. */
+export const FAMILIES: { title: string; about: string; ids: string[] }[] = [
+  {
+    title: 'Straight-line models',
+    about: 'Fast and easy to read. A good place to start.',
+    ids: ['linear_regression', 'logistic_regression', 'ridge', 'lasso', 'elastic_net'],
+  },
+  {
+    title: 'Trees and forests',
+    about: 'Questions and answers that split the rows. No scaling needed.',
+    ids: ['decision_tree', 'random_forest', 'extra_trees'],
+  },
+  {
+    title: 'Boosting',
+    about: 'Many small trees, each one correcting the last. Often the most accurate on tables.',
+    ids: ['gradient_boosting', 'hist_gradient_boosting', 'xgboost', 'lightgbm', 'adaboost'],
+  },
+  {
+    title: 'Neighbours, margins and probabilities',
+    about: 'Models that compare rows, or draw a margin, or count.',
+    ids: ['knn', 'svm', 'naive_bayes'],
+  },
+  {
+    title: 'Layers of units',
+    about: 'Layers of small units. Needs scaled numbers and a little more time.',
+    ids: ['mlp'],
+  },
+  {
+    title: 'Combined models',
+    about: 'Several models that vote or are stacked. Slower, and often a little better.',
+    ids: ['bagging', 'voting', 'stacking'],
+  },
+];
 export function modelsFor(goal: Goal | null): ModelInfo[] {
   if (goal === null || goal === 'groups') return [];
   return MODELS.filter((m) => m.tasks.includes(TASK[goal]));

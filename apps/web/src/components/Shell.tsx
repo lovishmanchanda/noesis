@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { screenDef } from '../screens';
+import { SCREENS, screenDef } from '../screens';
 import { useEngine } from '../state/engine';
 import { nearlyFull, useStorageUse } from '../state/meter';
 import { useTabs } from '../state/tabs';
@@ -99,9 +99,13 @@ export function Shell({
       <Help open={helpOpen} onClose={() => setHelpOpen(false)} />
       <Stepper />
       <main className="main" id="main" tabIndex={-1}>
-        {(notice || otherTab || full) && (
+        {notice && (
+          <div className="toast-line" role="status">
+            <p>{notice}</p>
+          </div>
+        )}
+        {(otherTab || full) && (
           <div className="status-strip" role="status">
-            {notice && <p>{notice}</p>}
             {otherTab && (
               <p>
                 NOESIS is also open in another tab. Both tabs save to the same place, so the one
@@ -149,14 +153,16 @@ export function Shell({
                 {blocked}
               </span>
             )}
-            <button
-              type="button"
-              className="primary"
-              onClick={onNext}
-              aria-disabled={Boolean(blocked) || Boolean(busy)}
-            >
-              {busy ? 'Working…' : 'Next'}
-            </button>
+            {screen !== SCREENS[SCREENS.length - 1]?.id && (
+              <button
+                type="button"
+                className="primary"
+                onClick={onNext}
+                aria-disabled={Boolean(blocked) || Boolean(busy)}
+              >
+                {busy ? 'Working…' : 'Next'}
+              </button>
+            )}
           </div>
         </div>
       </main>

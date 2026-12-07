@@ -123,6 +123,14 @@ export function screenStatus(
   const firstUndone = SCREENS.slice(0, screenIndex(id)).find(
     (s) => s.available && !completed.includes(s.id),
   );
-  if (firstUndone) return { status: 'locked', reason: `Finish "${firstUndone.title}" first.` };
+  if (firstUndone)
+    return {
+      status: 'locked',
+      // Often the screen before is filled in already and only needs Next pressed.
+      reason:
+        firstUndone.id === current
+          ? `Press Next on "${firstUndone.title}" to open this step.`
+          : `Finish "${firstUndone.title}" first.`,
+    };
   return { status: 'todo' };
 }
