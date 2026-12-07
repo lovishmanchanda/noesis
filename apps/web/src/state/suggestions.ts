@@ -162,6 +162,18 @@ export async function applyAction(
   await applyPatchAs(action.label, action.patch);
 }
 
+/**
+ * Applies the first way of acting on each of several suggestions as one step, so one Undo puts
+ * all of them back. One after another they could stop part way: each waits for a run to finish.
+ */
+export async function applyAllFirst(
+  label: string,
+  suggestions: readonly Suggestion[],
+): Promise<void> {
+  const patch = suggestions.flatMap((s) => s.actions[0]?.patch ?? []);
+  if (patch.length > 0) await applyPatchAs(label, patch);
+}
+
 export async function undoLast(): Promise<void> {
   const { stack } = useHistory.getState();
   const snapshot = stack[stack.length - 1];

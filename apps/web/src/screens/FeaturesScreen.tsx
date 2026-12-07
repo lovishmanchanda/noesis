@@ -7,7 +7,7 @@ import { NewColumn } from '../components/NewColumn';
 import { useUi } from '../state/ui';
 import { scaleOf, setColumnStep, setScaleColumn, setWholeStep, stepFor } from '../pipeline/prepare';
 import { requestRun, useRun } from '../state/run';
-import { applyAction, applyPatchAs, recordEdit, useSuggestions } from '../state/suggestions';
+import { applyAllFirst, applyPatchAs, recordEdit, useSuggestions } from '../state/suggestions';
 import { featureColumns, names, notReady, trainProfileOf } from './shared';
 
 /** The plain description of an option, then the name of what it runs in the library. */
@@ -130,11 +130,7 @@ export function FeaturesScreen() {
           <button
             type="button"
             disabled={running}
-            onClick={() =>
-              void (async () => {
-                for (const s of open) if (s.actions[0]) await applyAction(s, s.actions[0]);
-              })()
-            }
+            onClick={() => void applyAllFirst('Use the suggested choices', open)}
           >
             Use the suggested choices
           </button>

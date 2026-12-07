@@ -2,7 +2,15 @@ import { isActive, paramSpecs } from '@noesis/registry';
 import { ParamEditor } from '../components/ParamEditor';
 import { SettingsSearch } from '../components/SettingsSearch';
 import { Notice } from '../components/ui';
-import { MODELS, asParams, choose, modelInfo, modelsFor, type Preset } from '../pipeline/models';
+import {
+  FAMILIES,
+  MODELS,
+  asParams,
+  choose,
+  modelInfo,
+  modelsFor,
+  type Preset,
+} from '../pipeline/models';
 import { useProject, type ModelChoice } from '../state/project';
 import { recordEdit } from '../state/suggestions';
 import { useUi } from '../state/ui';
@@ -64,109 +72,125 @@ export function ModelScreen() {
   );
   const { guard } = preflight();
 
+  const settingsCard =
+    model && info ? (
+      <section className="card stack" aria-label="Settings">
+        <div className="row-between">
+          <h2>Settings for {info.name}</h2>
+          {Object.keys(info.presets.balanced).length > 0 && (
+            <div className="seg" role="group" aria-label="Preset">
+              {PRESETS.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={model.preset === id ? 'on' : ''}
+                  onClick={() => setPreset(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {shown.length === 0 ? (
+          <p className="muted">
+            This model has no settings to choose. It fits the best straight line it can.
+          </p>
+        ) : (
+          <div className="param-grid">
+            {shown.map(([name, spec]) => {
+              const source = model.params[name]?.source ?? 'default';
+              return (
+                <div key={name} className="param-row">
+                  <label htmlFor={`m-${name}`}>
+                    <strong>{spec.label}</strong>
+                    {mode === 'expert' && <code className="small"> {name}</code>}
+                    <span className="muted small block">{spec.help}</span>
+                  </label>
+                  <ParamEditor
+                    id={`m-${name}`}
+                    spec={spec}
+                    value={valueOf(name)}
+                    onChange={(v) =>
+                      set(
+                        {
+                          ...model,
+                          params: {
+                            ...model.params,
+                            [name]: { value: v as never, source: 'user' },
+                          },
+                        },
+                        `Change “${spec.label}”`,
+                      )
+                    }
+                  />
+                  <span
+                    className={`marker ${source}`}
+                    title={`Value comes from: ${MARKER[source]}`}
+                  >
+                    {MARKER[source]}
+                  </span>
+                  {mode === 'expert' && (
+                    <span className="muted small mono">default {show(spec.default)}</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {guard.warning && <Notice kind="warn">{guard.warning}</Notice>}
+        {guard.blocking && <Notice kind="error">{guard.blocking}</Notice>}
+      </section>
+    ) : null;
+
   return (
     <div className="stack">
       <p className="muted">
         Start with a simple model: it sets the bar the others have to beat. You can train as many as
         you like and compare them on the next screens.
       </p>
-      <div className="choices" role="radiogroup" aria-label="Model">
-        {options.map((m) => {
-          const on = model?.algorithm === m.id;
+      <div role="radiogroup" aria-label="Model" className="stack">
+        {FAMILIES.map((family) => {
+          const members = options.filter((m) => family.ids.includes(m.id));
+          if (members.length === 0) return null;
+          const holdsChoice = members.some((m) => m.id === model?.algorithm);
           return (
-            <button
-              key={m.id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              className={`choice model-choice ${on ? 'on' : ''}`}
-              onClick={() => set(choose(m.id), `Choose ${m.name}`)}
-            >
-              <strong>
-                {m.name}
-                {m.baseline && <span className="tag">recommended first run</span>}
-              </strong>
-              <span className="muted">{m.strength}</span>
-              <span className="muted small">
-                Library: <code>{m.official}</code>
-              </span>
-              <span className="muted small">Suits: {m.suits}</span>
-              <span className="muted small">You will see: {m.watch}</span>
-            </button>
+            <section key={family.title} className="family" aria-label={family.title}>
+              <h2 className="family-title">{family.title}</h2>
+              <p className="muted small">{family.about}</p>
+              <div className="choices">
+                {members.map((m) => {
+                  const on = model?.algorithm === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      className={`choice model-choice ${on ? 'on' : ''}`}
+                      onClick={() => set(choose(m.id), `Choose ${m.name}`)}
+                    >
+                      <strong>
+                        {m.name}
+                        {m.baseline && <span className="tag">recommended first run</span>}
+                      </strong>
+                      <span className="muted">{m.strength}</span>
+                      <span className="muted small">
+                        Library: <code>{m.official}</code>
+                      </span>
+                      <span className="muted small">Suits: {m.suits}</span>
+                      <span className="muted small">You will see: {m.watch}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {holdsChoice && settingsCard}
+            </section>
           );
         })}
       </div>
       {options.length === 0 && <Notice kind="warn">Choose what you want to find out first.</Notice>}
 
-      {model && info && (
-        <section className="card stack" aria-label="Settings">
-          <div className="row-between">
-            <h2>Settings for {info.name}</h2>
-            {Object.keys(info.presets.balanced).length > 0 && (
-              <div className="seg" role="group" aria-label="Preset">
-                {PRESETS.map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={model.preset === id ? 'on' : ''}
-                    onClick={() => setPreset(id)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          {shown.length === 0 ? (
-            <p className="muted">
-              This model has no settings to choose. It fits the best straight line it can.
-            </p>
-          ) : (
-            <div className="param-grid">
-              {shown.map(([name, spec]) => {
-                const source = model.params[name]?.source ?? 'default';
-                return (
-                  <div key={name} className="param-row">
-                    <label htmlFor={`m-${name}`}>
-                      <strong>{spec.label}</strong>
-                      {mode === 'expert' && <code className="small"> {name}</code>}
-                      <span className="muted small block">{spec.help}</span>
-                    </label>
-                    <ParamEditor
-                      id={`m-${name}`}
-                      spec={spec}
-                      value={valueOf(name)}
-                      onChange={(v) =>
-                        set(
-                          {
-                            ...model,
-                            params: {
-                              ...model.params,
-                              [name]: { value: v as never, source: 'user' },
-                            },
-                          },
-                          `Change “${spec.label}”`,
-                        )
-                      }
-                    />
-                    <span
-                      className={`marker ${source}`}
-                      title={`Value comes from: ${MARKER[source]}`}
-                    >
-                      {MARKER[source]}
-                    </span>
-                    {mode === 'expert' && (
-                      <span className="muted small mono">default {show(spec.default)}</span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {guard.warning && <Notice kind="warn">{guard.warning}</Notice>}
-          {guard.blocking && <Notice kind="error">{guard.blocking}</Notice>}
-        </section>
-      )}
       {model && (
         <SettingsSearch
           onUse={(settings) =>

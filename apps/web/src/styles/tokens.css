@@ -1,6 +1,9 @@
 /* Design tokens. Every colour in the app comes from here, so light and dark mode stay in step.
-   The accent is the violet of the NOESIS mark; the shades below are chosen for text contrast
-   and are checked by test/tokens.test.ts. */
+   The colours carry meaning: violet is the NOESIS mark and what the model learns from (training
+   rows, the main button), teal is validation and anything healthy, amber is the sealed test rows
+   and anything that needs care, coral-red is a problem. Surfaces are ink-navy in dark mode and a
+   cool paper in light mode. The shades are chosen for text contrast and checked by
+   test/tokens.test.ts. */
 :root {
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
@@ -14,15 +17,16 @@
   --radius: 8px;
   --radius-lg: 12px;
 
-  --surface-0: #f6f6f8;
+  --surface-0: #f4f6fa;
   --surface-1: #ffffff;
   --surface-2: #ffffff;
   --surface-3: #ffffff;
-  --text-primary: #1a1a1f;
-  --text-secondary: #55555f;
-  --text-muted: #6b6b75;
-  --border: #e3e3e8;
-  --border-strong: #868692;
+  --text-primary: #12172b;
+  --text-secondary: #4a5169;
+  --text-muted: #636b82;
+  --border: #dde2ec;
+  --border-strong: #7a839d;
+  --scroll-shadow: rgb(18 23 43 / 0.18);
 
   --accent-fill: #5b4fd6;
   --accent-on: #ffffff;
@@ -31,8 +35,8 @@
   --accent-soft-text: #3d33a8;
   --accent-mark: #9a8df6;
 
-  --success-text: #176b37;
-  --success-soft: #e7f6ec;
+  --success-text: #0b6b68;
+  --success-soft: #dff5f3;
   --warning-text: #8a5300;
   --warning-soft: #fff3dc;
   --danger-text: #b3261e;
@@ -46,15 +50,16 @@
 }
 
 :root[data-theme='dark'] {
-  --surface-0: #101013;
-  --surface-1: #17171b;
-  --surface-2: #1e1e23;
-  --surface-3: #26262c;
-  --text-primary: #ececf1;
-  --text-secondary: #b4b4bf;
-  --text-muted: #9393a0;
-  --border: #2d2d34;
-  --border-strong: #6e6e7a;
+  --surface-0: #0b0f1c;
+  --surface-1: #121829;
+  --surface-2: #1a2136;
+  --surface-3: #232b44;
+  --text-primary: #e8ecf8;
+  --text-secondary: #aab2c8;
+  --text-muted: #8890a8;
+  --border: #27304a;
+  --border-strong: #5d6785;
+  --scroll-shadow: rgb(0 0 0 / 0.6);
 
   --accent-fill: #8e82f5;
   --accent-on: #14121f;
@@ -63,8 +68,8 @@
   --accent-soft-text: #cfc9fd;
   --accent-mark: #9a8df6;
 
-  --success-text: #6fd39a;
-  --success-soft: #12281c;
+  --success-text: #5fd4cb;
+  --success-soft: #0f2f33;
   --warning-text: #f0b35a;
   --warning-soft: #2e2210;
   --danger-text: #ff8a80;

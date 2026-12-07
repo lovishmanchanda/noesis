@@ -234,3 +234,32 @@ describe('rows through the steps', () => {
     expect(state.samples['n3']).toBeUndefined();
   });
 });
+
+describe('a run that reused earlier steps', () => {
+  const event = (seq: number, type: string, data: Record<string, unknown>, node?: string) =>
+    ({
+      seq,
+      t: seq,
+      runId: 'r1',
+      type,
+      data,
+      ...(node ? { node } : {}),
+    }) as unknown as TrainingEvent;
+
+  it('shows a step it never reported on as reused once the run succeeds, not as waiting', () => {
+    const state = emptyVisual();
+    applyEvent(state, event(1, 'run_started', { nodes: ['a', 'b'] }));
+    applyEvent(state, event(2, 'node_started', { type: 'model' }, 'b'));
+    applyEvent(state, event(3, 'node_finished', { durationMs: 5 }, 'b'));
+    expect(state.nodes.find((n) => n.id === 'a')?.status).toBe('waiting');
+    applyEvent(state, event(4, 'run_finished', { status: 'succeeded' }));
+    expect(state.nodes.map((n) => n.status)).toEqual(['cached', 'done']);
+  });
+
+  it('leaves a step waiting when the run was stopped', () => {
+    const state = emptyVisual();
+    applyEvent(state, event(1, 'run_started', { nodes: ['a'] }));
+    applyEvent(state, event(2, 'run_finished', { status: 'cancelled' }));
+    expect(state.nodes[0]?.status).toBe('waiting');
+  });
+});
