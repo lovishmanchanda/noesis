@@ -30,6 +30,10 @@ export const useEngine = create<EngineState>((set) => ({
     if (starting) return starting;
     const engine = new BrowserEngine();
     engine.onNotice = (notice) => set({ notice });
+    engine.onCrash = (message) => {
+      starting = null;
+      set({ phase: 'error', error: message });
+    };
     instance = engine;
     set({ phase: 'loading', progress: null, error: null });
     starting = engine

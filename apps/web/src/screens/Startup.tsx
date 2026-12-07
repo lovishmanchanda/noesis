@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import markUrl from '../assets/noesis-mark.png';
 import { LoadingCard } from '../components/Loading';
+import { PhoneNotice } from '../components/PhoneNotice';
 import { Notice } from '../components/ui';
 import { useEngine } from '../state/engine';
 import { currentSupport } from '../state/support';
@@ -59,6 +60,7 @@ export function Startup({
           Train and check machine learning models from a CSV file, step by step. Everything runs on
           this computer.
         </p>
+        <PhoneNotice />
         {support.blocking ? (
           <Notice kind="error">{support.blocking}</Notice>
         ) : (
