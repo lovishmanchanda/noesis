@@ -1,5 +1,5 @@
 import { NODE_INFO } from '@noesis/registry';
-import { rankOf } from '@noesis/rules';
+import { rankOfStep } from '@noesis/rules';
 import {
   validateGraph,
   validateParams,
@@ -73,7 +73,11 @@ export function buildEarlyPipeline(project: ProjectState): Built {
   // Steps after the split, each where its kind belongs; steps of one kind keep the order they were added in.
   const ordered = project.prepare
     .map((step, index) => ({ step, index }))
-    .sort((a, b) => rankOf(a.step.type) - rankOf(b.step.type) || a.index - b.index);
+    .sort(
+      (a, b) =>
+        rankOfStep(a.step.type, a.step.params) - rankOfStep(b.step.type, b.step.params) ||
+        a.index - b.index,
+    );
   for (const { step } of ordered) {
     const previous = nodes[nodes.length - 1];
     nodes.push({

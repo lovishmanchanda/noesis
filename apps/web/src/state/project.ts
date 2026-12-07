@@ -36,6 +36,7 @@ export const PREPARE_TYPES = [
   'scale',
   'select_features',
   'reduce_dimensions',
+  'custom_code',
 ] as const;
 export type PrepareType = (typeof PREPARE_TYPES)[number];
 

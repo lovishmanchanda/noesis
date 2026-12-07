@@ -101,6 +101,7 @@
             "derive_feature",
             "select_features",
             "reduce_dimensions",
+            "custom_code",
             "split",
             "model",
             "tune",
@@ -137,7 +138,8 @@
                   "encode",
                   "scale",
                   "select_features",
-                  "reduce_dimensions"
+                  "reduce_dimensions",
+                  "custom_code"
                 ]
               }
             }

@@ -15,6 +15,7 @@ export const NODE_INFO = {
   derive_feature: { group: 'feature', learns: false },
   select_features: { group: 'feature', learns: true },
   reduce_dimensions: { group: 'feature', learns: true },
+  custom_code: { group: 'feature', learns: true },
   split: { group: 'split', learns: false },
   model: { group: 'model', learns: false },
   tune: { group: 'model', learns: false },

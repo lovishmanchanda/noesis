@@ -1,0 +1,121 @@
+"""A step written by the user: Python code that changes the table.
+
+The code runs in the engine, which in the browser is Python inside WebAssembly with no network of
+its own, so it can only see the tables it is handed. Three modes keep it from leaking test rows:
+
+* ``each``  - ``transform(df)`` is applied to every part (training, validation, test, and new rows)
+  separately. It learns nothing, because it only ever sees one part at a time.
+* ``train`` - ``transform(df)`` is applied to the training rows only (adding or removing rows, for
+  example oversampling). The other parts and new rows pass through unchanged.
+* ``learn`` - ``fit(train)`` sees the training rows only and returns what it learned;
+  ``transform(df, state)`` then applies it to every part.
+
+The code can use ``pd`` (pandas), ``np`` (numpy), ``TARGET`` (the name of the target column, or None)
+and ``SEED`` without importing them, and can import anything else the engine has.
+"""
+
+from __future__ import annotations
+
+import pickle
+import traceback
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+FILENAME = "<your code>"
+MODES = ("each", "train", "learn")
+
+
+class CustomCodeError(ValueError):
+    """The user's code failed, with a message that points at the line."""
+
+
+def _explain(error: BaseException, code: str, where: str) -> CustomCodeError:
+    line = None
+    for frame in traceback.extract_tb(error.__traceback__):
+        if frame.filename == FILENAME:
+            line = frame.lineno
+    lines = code.splitlines()
+    shown = f" on line {line} ({lines[line - 1].strip()[:80]})" if line and 0 < line <= len(lines) else ""
+    if isinstance(error, SyntaxError) and error.lineno:
+        shown = f" on line {error.lineno}"
+    return CustomCodeError(f"E_CUSTOM_CODE: your code failed in {where}{shown}: {type(error).__name__}: {error}")
+
+
+class CustomStep:
+    """Compiles the code on first use, so only the code and what it learned are saved with a model."""
+
+    def __init__(self, code: str, mode: str, target: str | None, seed: int):
+        if mode not in MODES:
+            raise ValueError(f"E_CUSTOM_CODE: the mode must be one of {', '.join(MODES)}")
+        if not isinstance(code, str) or not code.strip():
+            raise ValueError("E_CUSTOM_CODE: there is no code yet. Write a function called transform")
+        self.code, self.mode, self.target, self.seed = code, mode, target, seed
+        self.state: Any = None
+        self._functions: dict[str, Any] | None = None
+
+    # the compiled functions are rebuilt from the code, never saved
+    def __getstate__(self) -> dict[str, Any]:
+        return {k: v for k, v in self.__dict__.items() if k != "_functions"}
+
+    def __setstate__(self, value: dict[str, Any]) -> None:
+        self.__dict__.update(value)
+        self._functions = None
+
+    def _load(self) -> dict[str, Any]:
+        if self._functions is None:
+            namespace: dict[str, Any] = {"pd": pd, "np": np, "TARGET": self.target, "SEED": self.seed, "__name__": "noesis_custom"}
+            try:
+                exec(compile(self.code, FILENAME, "exec"), namespace)
+            except Exception as error:  # noqa: BLE001 - the user's code may fail in any way
+                raise _explain(error, self.code, "its first run (while reading it)") from None
+            needed = ("fit", "transform") if self.mode == "learn" else ("transform",)
+            missing = [n for n in needed if not callable(namespace.get(n))]
+            if missing:
+                raise CustomCodeError(f"E_CUSTOM_CODE: this mode needs {' and '.join('a function called ' + n for n in missing)}")
+            self._functions = namespace
+        return self._functions
+
+    def _call(self, name: str, *args: Any) -> Any:
+        function = self._load()[name]
+        try:
+            return function(*args)
+        except CustomCodeError:
+            raise
+        except Exception as error:  # noqa: BLE001
+            raise _explain(error, self.code, name) from None
+
+    # --- the same shape as the other learned steps ---------------------------------------------
+    def fit(self, train: pd.DataFrame) -> "CustomStep":
+        if self.mode == "learn":
+            self.state = self._call("fit", train.copy())
+            try:
+                pickle.dumps(self.state)
+            except Exception:  # noqa: BLE001
+                raise CustomCodeError(
+                    "E_CUSTOM_CODE: what fit returns must be something that can be saved (numbers, text, lists, dicts, arrays, tables or scikit-learn objects), not a function or an open file"
+                ) from None
+        return self
+
+    def transform(self, frame: pd.DataFrame, part: str) -> pd.DataFrame:
+        if self.mode == "train" and part != "train":
+            return frame
+        copy = frame.copy()
+        out = self._call("transform", copy, self.state) if self.mode == "learn" else self._call("transform", copy)
+        return self._checked(frame, out, part)
+
+    def _checked(self, before: pd.DataFrame, after: Any, part: str) -> pd.DataFrame:
+        if not isinstance(after, pd.DataFrame):
+            raise CustomCodeError(f"E_CUSTOM_CODE: transform must return a table (a pandas DataFrame), but it returned {type(after).__name__}. Did you forget to return df?")
+        if after.columns.duplicated().any():
+            raise CustomCodeError(f"E_CUSTOM_CODE: transform returned a column name more than once: {sorted(set(after.columns[after.columns.duplicated()]))[:3]}")
+        if self.mode != "train" and len(after) != len(before):
+            raise CustomCodeError(
+                f"E_CUSTOM_CODE: transform changed the number of rows ({len(before)} to {len(after)}). This mode must keep every row; to add or remove rows, use the mode that changes the training rows only"
+            )
+        if self.target and self.target in before.columns and self.target not in after.columns:
+            raise CustomCodeError(f"E_CUSTOM_CODE: transform removed the target column '{self.target}'")
+        if self.mode == "train" and set(after.columns) != set(before.columns):
+            raise CustomCodeError("E_CUSTOM_CODE: this mode changes the training rows only, so it must keep the same columns (the validation and test rows would not have the new ones)")
+        return after.reset_index(drop=True) if self.mode == "train" else after

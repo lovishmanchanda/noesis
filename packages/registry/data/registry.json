@@ -981,6 +981,40 @@
           "help": "Clustering only: a file with each row's group."
         }
       }
+    },
+    "custom_code": {
+      "label": "Your own code",
+      "params": {
+        "code": {
+          "type": "string",
+          "default": null,
+          "required": true,
+          "level": "basic",
+          "label": "Python code",
+          "help": "Write a function called transform(df) that returns the table. pd, np, TARGET and SEED are ready to use."
+        },
+        "mode": {
+          "type": "enum",
+          "options": ["each", "train", "learn"],
+          "default": "each",
+          "level": "basic",
+          "label": "What the code may do",
+          "help": "Each: change every part the same way, learning nothing. Train: change the training rows only, for example add or remove rows. Learn: fit(train) learns from the training rows, then transform(df, state) is applied to every part.",
+          "optionNames": {
+            "each": "pandas / numpy on each part separately",
+            "train": "pandas / numpy on the training rows only (for example SMOTE-style oversampling)",
+            "learn": "fit on the training rows, transform every part"
+          }
+        },
+        "placement": {
+          "type": "enum",
+          "options": ["before_encoding", "end"],
+          "default": "end",
+          "level": "basic",
+          "label": "Where it runs",
+          "help": "Before encoding: text columns are still text, so the code can clean or parse them. End: after every other step, when all columns are numbers."
+        }
+      }
     }
   },
   "algorithms": {

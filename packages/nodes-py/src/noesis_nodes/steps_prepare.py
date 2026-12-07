@@ -456,6 +456,18 @@ class Deriver(_Picklable):
         return frame.assign(**{name: value.astype("float64")})
 
 
+def custom_code(data: Data, p: dict[str, Any], ctx: Ctx, node_id: str) -> Data:
+    """The user's own code. It never sees more than the mode allows (see custom.py)."""
+    from .custom import CustomStep
+
+    step = CustomStep(p["code"], p["mode"], ctx.target, ctx.seed)
+    data.fit_frame("custom_code")  # the code runs after the split, so no mode can see a table with test rows in it
+    if p["mode"] == "learn":
+        return _learned(data, "custom_code", node_id, ctx, step)
+    ctx.fitted[node_id] = step
+    return data.map(lambda part, frame: step.transform(frame, part) if len(frame) else frame)
+
+
 def derive_feature(data: Data, p: dict[str, Any], ctx: Ctx, node_id: str) -> Data:
     deriver = Deriver(p)
     if p["kind"] == "bin":  # the bin edges come from the training rows, so this kind needs the split first

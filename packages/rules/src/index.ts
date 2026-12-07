@@ -1,5 +1,5 @@
 export * from './types';
-export { applyPatch, describePatch, rankOf } from './patch';
+export { applyPatch, describePatch, rankOf, rankOfStep } from './patch';
 export {
   evaluateRules,
   markAlternatives,

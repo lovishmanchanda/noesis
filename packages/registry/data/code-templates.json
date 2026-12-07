@@ -1,0 +1,65 @@
+[
+  {
+    "id": "smote",
+    "title": "SMOTE-style oversampling",
+    "mode": "train",
+    "placement": "end",
+    "tasks": ["classification"],
+    "description": "Makes new rows for the rarer classes by mixing a row with one of its nearest neighbours, until every class is as big as the biggest. Changes the training rows only. Needs every column to be a number (encode and fill first).",
+    "code": "# SMOTE-style oversampling: new rows for the rarer classes, made by mixing a row with a neighbour.\nfrom sklearn.neighbors import NearestNeighbors\n\nK = 5  # how many neighbours a row can be mixed with\n\n\ndef transform(df):\n    features = [c for c in df.select_dtypes(\"number\").columns if c != TARGET]\n    counts = df[TARGET].value_counts()\n    biggest = counts.max()\n    rng = np.random.default_rng(SEED)\n    made = []\n    for label, count in counts.items():\n        if count >= biggest or count < 2:\n            continue\n        rows = df[df[TARGET] == label].reset_index(drop=True)\n        x = rows[features].to_numpy(dtype=float)\n        k = min(K, len(rows) - 1)\n        near = NearestNeighbors(n_neighbors=k + 1).fit(x).kneighbors(x, return_distance=False)[:, 1:]\n        pick = rng.integers(0, len(rows), size=biggest - count)\n        partner = near[pick, rng.integers(0, k, size=len(pick))]\n        gap = rng.random((len(pick), 1))\n        new = rows.iloc[pick].reset_index(drop=True)\n        new[features] = x[pick] + gap * (x[partner] - x[pick])\n        made.append(new)\n    return pd.concat([df, *made], ignore_index=True) if made else df\n"
+  },
+  {
+    "id": "oversample",
+    "title": "Repeat rows of the rarer classes",
+    "mode": "train",
+    "placement": "end",
+    "tasks": ["classification"],
+    "description": "Repeats randomly chosen rows of the rarer classes until every class is as big as the biggest. Simpler than SMOTE and works with any columns. Changes the training rows only.",
+    "code": "# Random oversampling: repeat rows of the rarer classes until the classes are the same size.\ndef transform(df):\n    counts = df[TARGET].value_counts()\n    biggest = counts.max()\n    extra = []\n    for label, count in counts.items():\n        if count < biggest:\n            rows = df[df[TARGET] == label]\n            extra.append(rows.sample(biggest - count, replace=True, random_state=SEED))\n    return pd.concat([df, *extra], ignore_index=True) if extra else df\n"
+  },
+  {
+    "id": "keep_rows",
+    "title": "Keep only rows that match a condition",
+    "mode": "train",
+    "placement": "end",
+    "tasks": ["classification", "regression"],
+    "description": "Removes training rows that do not match the condition. Validation and test rows are never removed. Change the condition to your own.",
+    "code": "# Keep the training rows that match a condition. Replace the condition with your own,\n# for example df[\"age\"] > 18, or df.query(\"age > 18 and city == 'Leeds'\").index\ndef transform(df):\n    condition = df.index >= 0\n    return df[condition]\n"
+  },
+  {
+    "id": "expression",
+    "title": "New column from a formula",
+    "mode": "each",
+    "placement": "end",
+    "tasks": ["classification", "regression"],
+    "description": "Adds a column computed from other columns, the same way for every part and for new rows. This example adds up the number columns; change the line to your own formula.",
+    "code": "# A new column made from other columns. Change the formula to your own,\n# for example df[\"price_per_room\"] = df[\"price\"] / df[\"rooms\"]\ndef transform(df):\n    numbers = df.select_dtypes(\"number\").drop(columns=[TARGET], errors=\"ignore\")\n    df[\"row_total\"] = numbers.sum(axis=1)\n    return df\n"
+  },
+  {
+    "id": "clip_learned",
+    "title": "Clip to limits learned from the training rows",
+    "mode": "learn",
+    "placement": "end",
+    "tasks": ["classification", "regression"],
+    "description": "fit learns the 1st and 99th percentile of every number column from the training rows only; transform clips every part to those limits.",
+    "code": "# Learn the limits from the training rows, then apply them to every part.\ndef fit(train):\n    numbers = train.select_dtypes(\"number\").drop(columns=[TARGET], errors=\"ignore\")\n    return {\"low\": numbers.quantile(0.01), \"high\": numbers.quantile(0.99)}\n\n\ndef transform(df, state):\n    for column in state[\"low\"].index:\n        if column in df.columns:\n            df[column] = df[column].clip(state[\"low\"][column], state[\"high\"][column])\n    return df\n"
+  },
+  {
+    "id": "clean_text",
+    "title": "Tidy text columns (trim and lower-case)",
+    "mode": "each",
+    "placement": "before_encoding",
+    "tasks": ["classification", "regression"],
+    "description": "Removes spaces at both ends of every text value and makes them lower case, so that 'Leeds ' and 'leeds' count as one value. Runs before text is turned into numbers.",
+    "code": "# Trim and lower-case every text column.\ndef transform(df):\n    for column in df.columns:\n        if column == TARGET or pd.api.types.is_numeric_dtype(df[column]) or pd.api.types.is_datetime64_any_dtype(df[column]):\n            continue\n        df[column] = df[column].astype(\"string\").str.strip().str.lower()\n    return df\n"
+  },
+  {
+    "id": "log1p",
+    "title": "Logarithm of chosen columns",
+    "mode": "each",
+    "placement": "before_encoding",
+    "tasks": ["classification", "regression"],
+    "description": "Replaces the chosen number columns by log(1 + value), which spreads out long tails and is defined for zero. Fill in the column names.",
+    "code": "# Replace these columns by log(1 + value). Put the names of your columns in the list.\nCOLUMNS = []  # for example [\"income\", \"area\"]\n\n\ndef transform(df):\n    for column in COLUMNS:\n        df[column] = np.log1p(df[column])\n    return df\n"
+  }
+]

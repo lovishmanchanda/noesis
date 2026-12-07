@@ -30,6 +30,7 @@ const LEARNING_STEPS = [
   'scale',
   'select_features',
   'reduce_dimensions',
+  'custom_code',
   'model',
   'validate',
 ];

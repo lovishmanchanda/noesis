@@ -20,7 +20,7 @@ DATA_STEPS: dict[str, Callable[..., Data]] = {
     "filter_rows": steps_data.filter_rows,
     "split": steps_data.split,
 }
-PREPARE_STEPS = ("impute", "handle_outliers", "encode", "scale", "select_features", "reduce_dimensions", "derive_feature")
+PREPARE_STEPS = ("impute", "handle_outliers", "encode", "scale", "select_features", "reduce_dimensions", "derive_feature", "custom_code")
 MODEL_STEPS = ("model", "validate", "test", "stability_check", "export_model")
 
 

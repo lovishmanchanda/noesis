@@ -18,7 +18,7 @@ from .registry import resolve_params
 
 #: Steps that clean or reshape the training data and must not touch rows to be predicted.
 TRAINING_ONLY = {"load_csv", "drop_duplicates", "filter_rows", "split"}
-LEARNED = {"impute", "handle_outliers", "encode", "scale", "select_features", "reduce_dimensions", "derive_feature"}
+LEARNED = {"impute", "handle_outliers", "encode", "scale", "select_features", "reduce_dimensions", "derive_feature", "custom_code"}
 AFTER_PREPARATION = {"model", "tune", "validate", "stability_check", "test", "export_model"}
 
 
