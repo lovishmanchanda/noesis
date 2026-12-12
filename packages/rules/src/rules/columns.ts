@@ -422,20 +422,36 @@ export const C10: Rule = {
         typeof min === 'number' ? (median - min) / std : 0,
       );
       if (far < deviations) return null;
+      // When the middle half of the rows share one value (a money column that is mostly zero), the
+      // fences of the middle half are that one value, and clipping to them would erase the column.
+      // The 1st to 99th percentile range is a real range in that case.
+      const mostlyOneValue = typeof c.q1 === 'number' && c.q1 === c.q3;
       return suggest(C10, {
         target: { kind: 'column', name: c.name },
         message: `"${c.name}" has ${plural(c.outliers, 'extreme value')} (${percent(share)} of the rows); the furthest is ${Math.round(far)} standard deviations from the middle.`,
-        why: 'A few values far from all the others can pull a fit towards them, and they stretch any scaling. Pulling them in to the usual range keeps every row and the rest of its values.',
+        why: mostlyOneValue
+          ? 'A few values far from all the others can pull a fit towards them, and they stretch any scaling. Most rows share one value here, so the usual middle-half range is that single value and would flatten the column. Pulling the values in to the 1st to 99th percentile range keeps every row and the real spread.'
+          : 'A few values far from all the others can pull a fit towards them, and they stretch any scaling. Pulling them in to the usual range keeps every row and the rest of its values.',
         evidence: { outliers: c.outliers, share, deviations: Math.round(far) },
         actions: [
           {
-            label: 'Pull them in to the usual range',
+            label: mostlyOneValue
+              ? 'Pull them in to the 1st to 99th percentile'
+              : 'Pull them in to the usual range',
             patch: [
               {
                 op: 'addNode',
                 node: {
                   type: 'handle_outliers',
-                  params: { columns: [c.name], method: 'iqr', threshold: 1.5, action: 'clip' },
+                  params: mostlyOneValue
+                    ? {
+                        columns: [c.name],
+                        method: 'percentile',
+                        lowerPercentile: 1,
+                        upperPercentile: 99,
+                        action: 'clip',
+                      }
+                    : { columns: [c.name], method: 'iqr', threshold: 1.5, action: 'clip' },
                 },
               },
             ],

@@ -240,7 +240,8 @@ class Writer:
             "clip": "    for c, (lo, hi) in bounds.items():\n        frame[c] = frame[c].clip(lo, hi)",
             "flag": "    for c in bounds:\n        frame[f\"{c}_outlier\"] = outside[c].astype(\"int8\")",
         }.get(action, "    if part == \"train\":  # only training rows are removed\n        frame = frame[~outside.any(axis=1)].reset_index(drop=True)")
-        learn = f"T = {lit(p.get('threshold'))}\nbounds = {{}}\nfor c in {lit(cols)}:\n    s = parts[\"train\"][c].dropna()\n    {bound}"
+        learn = (f"T = {lit(p.get('threshold'))}\nbounds = {{}}\nfor c in {lit(cols)}:\n    s = parts[\"train\"][c].dropna()\n    {bound}\n"
+                 "    if not bounds[c][1] > bounds[c][0]:  # most values are the same, so the usual range is one value: leave the column alone\n        del bounds[c]")
         self.add(f"Handle outliers ({method}, {action})", "Learns the limits from the training rows only.",
                  f"{learn}\n\n\ndef {fn}(frame, part):\n    frame = frame.copy()\n"
                  "    outside = pd.DataFrame({c: (frame[c] < lo) | (frame[c] > hi) for c, (lo, hi) in bounds.items()}, index=frame.index)\n"

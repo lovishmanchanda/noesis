@@ -316,3 +316,25 @@ def test_drop_filter_and_dedupe(housing):
     parts, _ = run(doubled, ("drop_duplicates", {"subset": ["id"]}), ("filter_rows", {"column": "area", "operator": ">", "value": 90}), ("drop_columns", {"columns": ["moved_in"]}))
     frame = parts["all"]
     assert frame["id"].is_unique and (frame["area"] > 90).all() and "moved_in" not in frame.columns
+
+
+def test_a_column_that_is_mostly_one_value_is_not_squashed_by_its_own_fences():
+    """A money column that is zero for 9 rows in 10 has equal quartiles; clipping to them made every value zero."""
+    from noesis_nodes.steps_prepare import OutlierBounds
+
+    rng = np.random.default_rng(0)
+    gain = np.where(rng.random(1000) < 0.9, 0, rng.integers(1000, 20000, 1000)).astype(float)
+    frame = pd.DataFrame({"gain": gain, "age": rng.normal(40, 10, 1000)})
+    for method, extra in (("iqr", {"threshold": 1.5}), ("zscore", {"threshold": 3}), ("percentile", {"lowerPercentile": 1, "upperPercentile": 99})):
+        step = OutlierBounds({"columns": ["gain", "age"], "method": method, "action": "clip", **extra}).fit(frame)
+        out = step.transform(frame, "train")
+        if method == "percentile":
+            assert out["gain"].nunique() > 1  # its 1st to 99th percentile range is real, so it is used
+        elif method == "iqr":
+            assert "gain" in step.skipped and "gain" not in step.bounds
+            assert (out["gain"] == frame["gain"]).all()  # left exactly as it was
+        assert "age" in step.bounds  # the other column is still handled
+    flagged = OutlierBounds({"columns": ["gain"], "method": "iqr", "action": "flag", "threshold": 1.5}).fit(frame).transform(frame, "train")
+    assert "gain_outlier" not in flagged.columns  # not every nonzero row is called an outlier
+    removed = OutlierBounds({"columns": ["gain"], "method": "iqr", "action": "remove", "threshold": 1.5}).fit(frame).transform(frame, "train")
+    assert len(removed) == len(frame)

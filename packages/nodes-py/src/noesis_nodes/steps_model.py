@@ -420,6 +420,13 @@ def validate(data: Data, p: dict[str, Any], ctx: Ctx, node_id: str) -> Data:
     elif method == "stability":
         raise ValueError("validate: use the stability_check step for stability")
     else:
+        adding = [n for n, step in ctx.fitted.items() if getattr(step, "rows_added", 0) > 0]
+        if adding:
+            raise ValueError(
+                "E_INVALID_PARAM: validate: several-rounds checking cannot be used while your own code adds rows to the training part "
+                "(for example by oversampling). The made-up rows copy the real ones, so copies of rows in one round's validation part "
+                "would sit in the same round's training part and the score would look better than it is. Use one validation set instead"
+            )
         train = data.parts["train"]
         x, y = _xy(train, fitted.columns, ctx)
         encoder = fitted.labels

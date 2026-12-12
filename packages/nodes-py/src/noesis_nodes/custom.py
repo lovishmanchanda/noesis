@@ -99,6 +99,8 @@ class CustomStep:
             raise ValueError("E_CUSTOM_CODE: there is no code yet. Write a function called transform")
         self.code, self.mode, self.target, self.seed, self.limit = code, mode, target, seed, limit
         self.state: Any = None
+        #: rows this step added to the training part (oversampling). Cross-validation must not run on such a table.
+        self.rows_added = 0
         self._functions: dict[str, Any] | None = None
 
     # the compiled functions are rebuilt from the code, never saved
@@ -166,4 +168,6 @@ class CustomStep:
             raise CustomCodeError(f"E_CUSTOM_CODE: transform removed the target column '{self.target}'")
         if self.mode == "train" and set(after.columns) != set(before.columns):
             raise CustomCodeError("E_CUSTOM_CODE: this mode changes the training rows only, so it must keep the same columns (the validation and test rows would not have the new ones)")
+        if self.mode == "train" and part == "train":
+            self.rows_added = max(getattr(self, "rows_added", 0), len(after) - len(before))
         return after.reset_index(drop=True) if self.mode == "train" else after

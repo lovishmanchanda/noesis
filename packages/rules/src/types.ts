@@ -37,6 +37,8 @@ export type PatchOp =
       node: { type: NodeType; params: Record<string, ParamValue> };
       /** Place the node after this node. Left out, the node goes where its type belongs. */
       after?: string;
+      /** Whose choice this is. A suggestion's steps count as suggested; steps a person asked for by hand are theirs. */
+      source?: 'user' | 'suggested';
     }
   | { op: 'setParam'; node: string; param: string; value: ParamValue }
   | { op: 'removeNode'; node: string }

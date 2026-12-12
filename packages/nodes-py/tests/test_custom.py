@@ -178,3 +178,21 @@ def test_the_preview_shows_the_rows_a_code_step_added(housing):
     double = code_step("def transform(df):\n    return pd.concat([df, df])\n", "train")
     view = look(housing, [SPLIT, *READY, double], "n5")
     assert view["partRows"]["train"] == 2 * view["previousRows"]
+
+
+def test_several_rounds_checking_is_refused_when_the_code_adds_training_rows(housing):
+    """Oversampling before the folds are cut puts copies of validation rows into the training rounds, which inflated a score from 0.70 to 0.82."""
+    add_rows = "def transform(df):\n    return pd.concat([df, df.head(200)], ignore_index=True)\n"
+    keep_rows = "def transform(df):\n    return df.head(len(df) - 5)\n"
+    model = [("model", {"algorithm": "logistic_regression"})]
+    kfold = ("validate", {"method": "stratified_kfold", "k": 3})
+    for validate in (kfold, ("validate", {"method": "kfold", "k": 3})):
+        pipeline = make_pipeline([SPLIT, *READY, code_step(add_rows, "train"), *model, validate], task="classification", columns=CLASSIFY)
+        with pytest.raises(ValueError, match="cannot be used while your own code adds rows"):
+            run_pipeline(pipeline, housing)
+    # one validation set is fine: the validation rows are never touched by a training-only step
+    holdout = make_pipeline([SPLIT, *READY, code_step(add_rows, "train"), *model, ("validate", {"method": "holdout"})], task="classification", columns=CLASSIFY)
+    assert run_pipeline(holdout, housing).ctx.results
+    # a training-only step that only removes rows adds nothing to leak
+    trimmed = make_pipeline([SPLIT, *READY, code_step(keep_rows, "train"), *model, kfold], task="classification", columns=CLASSIFY)
+    assert run_pipeline(trimmed, housing).ctx.results
