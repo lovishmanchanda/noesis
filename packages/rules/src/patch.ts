@@ -107,7 +107,7 @@ function addNode(p: NOESISPipeline, op: Extract<PatchOp, { op: 'addNode' }>): vo
     params: Object.fromEntries(
       Object.entries(params).map(([name, value]) => [
         name,
-        { value, source: 'suggested' as const },
+        { value, source: op.source ?? ('suggested' as const) },
       ]),
     ),
   };
@@ -118,7 +118,7 @@ function addNode(p: NOESISPipeline, op: Extract<PatchOp, { op: 'addNode' }>): vo
     const have = existing?.params['columns']?.value;
     if (existing && Array.isArray(have)) {
       const merged = [...new Set([...(have as string[]), ...(params['columns'] as string[])])];
-      existing.params['columns'] = { value: merged, source: 'suggested' };
+      existing.params['columns'] = { value: merged, source: op.source ?? 'suggested' };
       return;
     }
   }

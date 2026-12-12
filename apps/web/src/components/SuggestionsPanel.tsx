@@ -5,7 +5,7 @@ import {
   type Stage,
   type Suggestion,
 } from '@noesis/rules';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { buildEarlyPipeline } from '../pipeline/build';
 import type { ScreenId } from '../screens';
 import { useProject } from '../state/project';
@@ -172,6 +172,11 @@ export function SuggestionsPanel({ screen, open }: { screen: ScreenId; open: boo
   const all = useSuggestions();
   const dismissed = useProject((p) => p.dismissed);
   const { last, stack } = useHistory();
+  // The "Done" line belongs to the screen where the change was made. On another screen it only
+  // confuses ("Read ? as empty" beside a model choice), and earlier versions stay in the Data window.
+  useEffect(() => {
+    useHistory.setState({ last: null });
+  }, [screen]);
   const expert = mode === 'expert';
   const view = visibleFor(
     all,

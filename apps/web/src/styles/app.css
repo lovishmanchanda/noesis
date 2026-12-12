@@ -1667,3 +1667,24 @@ input[type='file']:hover::file-selector-button {
   stroke-width: 1.5;
   stroke-dasharray: 5 4;
 }
+
+/* A label and its choice on one line, even in a narrow column. */
+.field.inline {
+  flex-wrap: nowrap;
+}
+.field.inline > span {
+  white-space: nowrap;
+}
+.field.inline select {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.chart .save-picture {
+  margin-left: auto;
+}
+
+.leaderboard .tag {
+  white-space: nowrap;
+}

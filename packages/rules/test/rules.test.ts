@@ -1056,6 +1056,22 @@ describe('wording and what a suggestion changes', () => {
     expect(patch[0]).toMatchObject({ op: 'addNode', node: { type: 'derive_feature' } });
   });
 
+  it('suggests percentile limits, not the middle-half fences, for a column that is mostly one value', () => {
+    // A money column that is zero for most rows: its quartiles are equal, so clipping to them would erase it
+    const mostlyZero = regression([
+      num('gain', { median: 0, std: 7000, min: 0, max: 99999, outliers: 2800, q1: 0, q3: 0 }),
+    ]);
+    const params = (ctx: RuleContext): Record<string, unknown> => {
+      const patch = fired(ctx, 'C10')[0]?.actions[0]?.patch[0];
+      return patch && patch.op === 'addNode' ? (patch.node.params as Record<string, unknown>) : {};
+    };
+    expect(params(mostlyZero)).toMatchObject({ method: 'percentile', action: 'clip' });
+    const ordinary = regression([
+      num('rooms', { median: 5, std: 3, min: 1, max: 140, outliers: 30, q1: 3, q3: 7 }),
+    ]);
+    expect(params(ordinary)).toMatchObject({ method: 'iqr', threshold: 1.5 });
+  });
+
   it('names a model the way a person does', () => {
     const [s] = fired(regression([num('a')], { model: 'mlp' }), 'M01');
     expect(s?.message).toContain('neural network');

@@ -45,6 +45,12 @@ function edit(
   void requestRun().catch(() => undefined);
 }
 
+/**
+ * Most rows share one value (a money column that is mostly zero), so the middle half of the rows
+ * is a single value. Clipping to it would erase the column, so a percentile range is used instead.
+ */
+const mostlyOneValue = (c: ColumnProfile): boolean => typeof c.q1 === 'number' && c.q1 === c.q3;
+
 export function MissingScreen() {
   const project = useProject();
   const mode = useUi((u) => u.mode);
@@ -89,7 +95,11 @@ export function MissingScreen() {
         p,
         'handle_outliers',
         c.name,
-        value === 'clip' ? { method: 'iqr', action: 'clip' } : null,
+        value === 'clip'
+          ? mostlyOneValue(c)
+            ? { method: 'percentile', lowerPercentile: 1, upperPercentile: 99, action: 'clip' }
+            : { method: 'iqr', action: 'clip' }
+          : null,
       ),
     );
 
@@ -196,7 +206,11 @@ export function MissingScreen() {
                         onChange={(e) => setOutliers(c, e.target.value)}
                       >
                         <option value="leave">Leave as they are</option>
-                        <option value="clip">Pull in to the usual range</option>
+                        <option value="clip">
+                          {mostlyOneValue(c)
+                            ? 'Pull in to the 1st to 99th percentile'
+                            : 'Pull in to the usual range'}
+                        </option>
                       </select>
                     ) : (
                       ''

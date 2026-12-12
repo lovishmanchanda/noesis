@@ -20,7 +20,7 @@ export function gapSentence(
   if (same)
     return 'The test score is very close to the validation score. The model holds up on new rows.';
   if (!worse)
-    return 'The test score is better than the validation score. That happens by chance on a small test set; do not expect it to repeat.';
+    return 'The test score is better than the validation score. That happens by chance, most of all on a small test set; do not expect it to repeat.';
   const gap = Math.abs(test - validation) / Math.max(Math.abs(validation), 1e-12);
   return gap > 0.1
     ? 'The test score is clearly worse than the validation score. Expect new data to score nearer the test score.'
@@ -88,6 +88,10 @@ export function TestScreen() {
   if (!run) return <Notice kind="info">Choose a run on the Compare screen first.</Notice>;
 
   const used = testWasUsed(run);
+  // Every time the test rows were opened in this project, whichever run it was for
+  const openings = runs
+    .flatMap((r) => r.testAccess.map((a) => ({ ...a, run: r.label })))
+    .sort((x, y) => x.at.localeCompare(y.at));
   const others = otherTestedRuns(run, runs);
   const info = metricInfo(run.primaryMetric);
   const go = async (why?: string): Promise<void> => {
@@ -190,25 +194,28 @@ export function TestScreen() {
             <p className="muted">
               With {count(run.testRows ?? 0)} test rows, the {info.label} could plausibly be
               anywhere from <strong>{formatScore(run.testInterval[0])}</strong> to{' '}
-              <strong>{formatScore(run.testInterval[1])}</strong>. A small test set gives a wide
-              range; that is not a flaw in the model.
+              <strong>{formatScore(run.testInterval[1])}</strong>.{' '}
+              {(run.testRows ?? 0) < 500
+                ? 'A small test set gives a wide range; that is not a flaw in the model.'
+                : 'That is how far the score could move if the test rows were drawn again.'}
             </p>
           )}
         </section>
       )}
 
-      {used && (
+      {(used || openings.length > 0) && (
         <section className="card stack" aria-label="Test log">
           <h2>Who opened the test rows</h2>
           <ul className="log">
-            {run.testAccess.map((a) => (
-              <li key={a.at}>
+            {openings.map((a) => (
+              <li key={`${a.run}-${a.at}`}>
                 <span className="mono small">{new Date(a.at).toLocaleString('en-GB')}</span>{' '}
-                {a.reason === FIRST_REASON ? 'First final test.' : `Unlocked again: “${a.reason}”`}
+                <strong>{a.run}</strong>:{' '}
+                {a.reason === FIRST_REASON ? 'first final test.' : `unlocked again: “${a.reason}”`}
               </li>
             ))}
           </ul>
-          {!unlocking ? (
+          {!used ? null : !unlocking ? (
             <div className="row">
               <button type="button" onClick={() => setUnlocking(true)}>
                 Unlock the test rows again…

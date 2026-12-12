@@ -1,3 +1,4 @@
+import { plainLabel } from '../src/state/suggestions';
 import { CODE_TEMPLATES, nodeSpec } from '@noesis/registry';
 import type { DatasetProfile } from '@noesis/engine-client';
 import { validatePipeline } from '@noesis/schema';
@@ -228,5 +229,15 @@ describe('versions are saved with the project', () => {
     const saved = await loadSaved();
     expect(saved?.history).toHaveLength(40);
     expect(saved?.history?.[39]?.label).toBe('Edit 59');
+  });
+});
+
+describe('version labels', () => {
+  it('never nest "Going back to before" inside itself', () => {
+    expect(plainLabel('Fill with the average')).toBe('Fill with the average');
+    expect(plainLabel('Going back to before “Remove your own code”')).toBe('Remove your own code');
+    expect(plainLabel('Going back to before “Going back to before “Remove your own code””')).toBe(
+      'Remove your own code',
+    );
   });
 });

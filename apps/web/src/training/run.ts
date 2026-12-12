@@ -61,6 +61,16 @@ export function preflight(): { guard: Guard; problem: string | null } {
     ...(algorithm === 'gradient_boosting' && depth !== undefined ? { depth } : {}),
     ...(project.validation.method !== 'holdout' ? { folds: project.validation.k } : {}),
   });
+  const addsRows = project.prepare.some(
+    (s) => s.type === 'custom_code' && s.params['mode']?.value === 'train',
+  );
+  if (addsRows && project.validation.method !== 'holdout')
+    guard.warning = [
+      guard.warning,
+      'Your own code changes the training rows, and the models are checked in several rounds. If the code adds rows (oversampling, say) the run is refused: copies of rows would sit on both sides of a round and the score would look better than it is. Check with one validation set instead.',
+    ]
+      .filter(Boolean)
+      .join(' ');
   return { guard, problem: issues[0]?.message ?? guard.blocking };
 }
 

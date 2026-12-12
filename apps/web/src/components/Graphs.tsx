@@ -1,4 +1,5 @@
 import type { ByClassData, CorrelationData, ScatterData } from '@noesis/engine-client';
+import { useRef } from 'react';
 
 /** The colours of groups in a chart, in a fixed order: the same group is always the same colour. */
 export const SERIES = Array.from({ length: 8 }, (_, i) => `var(--chart-${i + 1})`);
@@ -34,6 +35,70 @@ export function ticks(lo: number, hi: number, count = 5): number[] {
   return out;
 }
 
+/**
+ * Draws a chart into a PNG and downloads it. The chart's colours come from style rules and
+ * variables on the page, which a picture on its own would not have, so every colour and size is
+ * copied onto the elements first. Everything stays on this computer.
+ */
+export function savePicture(svg: SVGSVGElement, name: string): void {
+  const copy = svg.cloneNode(true) as SVGSVGElement;
+  const from = [svg, ...svg.querySelectorAll('*')];
+  const to = [copy, ...copy.querySelectorAll('*')];
+  const keep = [
+    'fill',
+    'fill-opacity',
+    'stroke',
+    'stroke-width',
+    'stroke-dasharray',
+    'stroke-linejoin',
+    'stroke-opacity',
+    'opacity',
+    'font-size',
+    'font-family',
+    'font-weight',
+    'text-anchor',
+  ];
+  from.forEach((node, i) => {
+    const style = getComputedStyle(node);
+    (to[i] as SVGElement).setAttribute(
+      'style',
+      keep.map((k) => `${k}:${style.getPropertyValue(k)}`).join(';'),
+    );
+  });
+  const box = svg.viewBox.baseVal;
+  const scale = 2;
+  const width = Math.round(box.width * scale);
+  const height = Math.round(box.height * scale);
+  copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  copy.setAttribute('width', String(width));
+  copy.setAttribute('height', String(height));
+  const paper = getComputedStyle(document.documentElement).getPropertyValue('--surface-1').trim();
+  const back = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  back.setAttribute('x', String(box.x));
+  back.setAttribute('y', String(box.y));
+  back.setAttribute('width', String(box.width));
+  back.setAttribute('height', String(box.height));
+  back.setAttribute('fill', paper || '#ffffff');
+  copy.insertBefore(back, copy.firstChild);
+  const image = new Image();
+  image.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d')?.drawImage(image, 0, 0, width, height);
+    const link = document.createElement('a');
+    link.download = `${
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'graph'
+    }.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  };
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`;
+}
+
 function Frame({
   label,
   height,
@@ -45,12 +110,22 @@ function Frame({
   children: React.ReactNode;
   caption?: React.ReactNode;
 }) {
+  const ref = useRef<SVGSVGElement>(null);
   return (
     <figure className="chart">
-      <svg viewBox={`0 0 ${W} ${height}`} role="img" aria-label={label}>
+      <svg ref={ref} viewBox={`0 0 ${W} ${height}`} role="img" aria-label={label}>
         {children}
       </svg>
-      {caption && <figcaption>{caption}</figcaption>}
+      <figcaption>
+        {caption}
+        <button
+          type="button"
+          className="quiet save-picture"
+          onClick={() => ref.current && savePicture(ref.current, label)}
+        >
+          Save as picture
+        </button>
+      </figcaption>
     </figure>
   );
 }

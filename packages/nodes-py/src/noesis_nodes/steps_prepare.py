@@ -86,6 +86,8 @@ class OutlierBounds:
     def __init__(self, p: dict[str, Any]):
         self.p = p
         self.bounds: dict[str, tuple[float, float]] = {}
+        #: columns left alone because their usual range is a single value (see fit)
+        self.skipped: dict[str, str] = {}
         self.forest: Any = None
 
     def fit(self, train: pd.DataFrame) -> "OutlierBounds":
@@ -117,6 +119,13 @@ class OutlierBounds:
                 self.bounds[c] = (s.mean() - t * s.std(), s.mean() + t * s.std())
             else:
                 self.bounds[c] = (s.quantile(self.p["lowerPercentile"] / 100), s.quantile(self.p["upperPercentile"] / 100))
+            low, high = self.bounds[c]
+            if not (high > low):
+                # More than half the values are the same (a column that is mostly zero, say), so the
+                # usual range is one value. Clipping to it would turn the whole column into that value,
+                # and flagging or removing would treat every other value as an outlier.
+                del self.bounds[c]
+                self.skipped[c] = "more than half of its values are the same, so its usual range is a single value"
         return self
 
     def transform(self, frame: pd.DataFrame, part: str) -> pd.DataFrame:

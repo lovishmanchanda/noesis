@@ -114,7 +114,7 @@ export function NewColumn({ numeric, disabled }: { numeric: string[]; disabled: 
                 if (v !== null && v !== undefined) params[n] = v as never;
               }
               void applyPatchAs(`Make the column “${name.trim() || suggested}”`, [
-                { op: 'addNode', node: { type: 'derive_feature', params } },
+                { op: 'addNode', node: { type: 'derive_feature', params }, source: 'user' },
               ]);
               setName('');
             }}
