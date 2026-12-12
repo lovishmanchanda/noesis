@@ -63,9 +63,33 @@ describe('the page', () => {
   it('runs no inline script, so the security policy can forbid it', () => {
     const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
     for (const [, attributes, body] of scripts) {
+      // A block of structured data for search engines is data, not code: the browser never runs it
+      if (/type="application\/ld\+json"/.test(attributes ?? '')) {
+        expect(() => JSON.parse(body ?? '')).not.toThrow();
+        continue;
+      }
       expect(attributes, 'every script must load a file').toMatch(/\bsrc=/);
       expect(body?.trim()).toBe('');
     }
+  });
+
+  it('tells search engines and link previews the same address, and the picture exists', () => {
+    const site = /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1] ?? '';
+    expect(site).toMatch(/^https:\/\/.+\/$/);
+    expect(html).toMatch(new RegExp(`property="og:url"\\s+content="${site}"`));
+    expect(read('public/sitemap.xml')).toContain(`<loc>${site}</loc>`);
+    expect(read('public/robots.txt')).toContain(`Sitemap: ${site}sitemap.xml`);
+    const image = /property="og:image"\s+content="([^"]+)"/.exec(html)?.[1] ?? '';
+    expect(image.startsWith(site)).toBe(true);
+    const png = fs.readFileSync(path.join(web, 'public', image.slice(site.length)));
+    expect(png.readUInt32BE(16)).toBe(1200); // width, from the PNG header
+    expect(png.readUInt32BE(20)).toBe(630);
+    const data = JSON.parse(/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}') as Record<
+      string,
+      unknown
+    >;
+    expect(data['@type']).toBe('SoftwareApplication');
+    expect(data['url']).toBe(site);
   });
 
   it('points only at files that exist', () => {

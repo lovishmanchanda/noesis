@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://noesis.lovishmanchanda2006.workers.dev/sitemap.xml

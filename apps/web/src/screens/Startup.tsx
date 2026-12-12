@@ -155,6 +155,41 @@ export function Startup({
             <p className="muted small">The buttons turn on when the engine is ready.</p>
           )}
         </section>
+        <section className="startup-about" aria-labelledby="about-noesis">
+          <h2 id="about-noesis">What you can do with NOESIS</h2>
+          <p>
+            NOESIS is a free, no-code tool for machine learning on tables. Add a CSV file, say what
+            you want to predict (a number or a category), clean and prepare the columns, train and
+            compare more than fifteen models, look at what the best one relies on, test it once on
+            rows it has never seen, and take the trained model and the Python code away.
+          </p>
+          <ul>
+            <li>
+              <strong>Private.</strong> Python runs inside this page, in your browser. Your file is
+              never uploaded, and the page is not allowed to send it anywhere.
+            </li>
+            <li>
+              <strong>Honest scores.</strong> Anything that learns from the data learns from the
+              training rows only. The test rows stay sealed until the end, and every opening is
+              logged.
+            </li>
+            <li>
+              <strong>Readable advice.</strong> Suggestions come from explicit rules that show the
+              numbers behind them. You can preview, apply, undo or dismiss each one.
+            </li>
+            <li>
+              <strong>Yours to keep.</strong> Export the model, a plain pandas and scikit-learn
+              script, a notebook and a model card.
+            </li>
+          </ul>
+          <p className="muted small">
+            It works best in a recent Chrome or Edge on a computer. The source code is open:{' '}
+            <a href="https://github.com/lovishmanchanda/noesis" rel="noopener">
+              github.com/lovishmanchanda/noesis
+            </a>
+            .
+          </p>
+        </section>
       </main>
     </div>
   );

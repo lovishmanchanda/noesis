@@ -1688,3 +1688,21 @@ input[type='file']:hover::file-selector-button {
 .leaderboard .tag {
   white-space: nowrap;
 }
+
+.startup-about {
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+.startup-about h2 {
+  color: var(--text-primary);
+}
+.startup-about ul {
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-2);
+}
+.startup-about a {
+  color: var(--accent-text);
+}
