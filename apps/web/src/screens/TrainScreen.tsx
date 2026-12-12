@@ -1,6 +1,6 @@
 import { nodeSpec } from '@noesis/registry';
 import type { NodeType } from '@noesis/rules';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Bars } from '../components/train/Bars';
 import { CurveChart } from '../components/train/CurveChart';
 import { NetworkView } from '../components/train/NetworkView';
@@ -333,6 +333,21 @@ export function TrainScreen() {
 
   useEffect(() => setDuplicate(null), [project.model]);
 
+  // Some models fit in one piece (a support vector machine, a stacked model) and report nothing
+  // until they finish, so the clock on the page keeps time while they work.
+  const startedAt = useRef<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [showAllRuns, setShowAllRuns] = useState(false);
+  useEffect(() => {
+    if (!t.running) {
+      startedAt.current = null;
+      return;
+    }
+    startedAt.current ??= Date.now();
+    const id = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(id);
+  }, [t.running]);
+
   if (!project.model)
     return <Notice kind="warn">Choose a model first, on the Model screen.</Notice>;
   const info = modelInfo(project.model.algorithm);
@@ -361,7 +376,10 @@ export function TrainScreen() {
     showStoredRun(run.runId, events);
   };
 
-  const elapsed = (t.visual.elapsedMs / 1000).toFixed(1);
+  const clock = startedAt.current === null ? 0 : (now - startedAt.current) / 1000;
+  const elapsedSeconds = Math.max(t.visual.elapsedMs / 1000, clock);
+  const elapsed = elapsedSeconds.toFixed(1);
+  const quiet = t.running && clock > 15 && clock - t.visual.elapsedMs / 1000 > 10;
   const total = t.events.length;
   const finished = !t.running && t.runId !== null;
 
@@ -397,6 +415,12 @@ export function TrainScreen() {
                       : `Ready to train ${info?.name ?? 'the model'}`}
           </span>
         </div>
+        {quiet && (
+          <p className="muted small">
+            This model does one long calculation that cannot report its progress, so nothing moves
+            below. The clock above shows it is still working; Stop ends it when it can.
+          </p>
+        )}
         <div className="row wrap">
           <span className="field-label">Speed</span>
           <div className="seg" role="group" aria-label="Speed">
@@ -539,25 +563,33 @@ export function TrainScreen() {
         <section>
           <h2>Earlier runs</h2>
           <ul className="plain">
-            {[...runs].reverse().map((r) => (
-              <li key={r.runId} className="row">
-                <strong>{r.label}</strong>
-                <span className="muted">
-                  {r.status === 'succeeded'
-                    ? `${metricInfo(r.primaryMetric).label} ${formatScore(r.metrics.validation?.[r.primaryMetric])}`
-                    : r.status}
-                </span>
-                <button
-                  type="button"
-                  className="quiet"
-                  onClick={() => void replay(r)}
-                  disabled={t.running}
-                >
-                  Replay
-                </button>
-              </li>
-            ))}
+            {[...runs]
+              .reverse()
+              .slice(0, showAllRuns ? undefined : 6)
+              .map((r) => (
+                <li key={r.runId} className="row">
+                  <strong>{r.label}</strong>
+                  <span className="muted">
+                    {r.status === 'succeeded'
+                      ? `${metricInfo(r.primaryMetric).label} ${formatScore(r.metrics.validation?.[r.primaryMetric])}`
+                      : r.status}
+                  </span>
+                  <button
+                    type="button"
+                    className="quiet"
+                    onClick={() => void replay(r)}
+                    disabled={t.running}
+                  >
+                    Replay
+                  </button>
+                </li>
+              ))}
           </ul>
+          {runs.length > 6 && (
+            <button type="button" className="quiet" onClick={() => setShowAllRuns((v) => !v)}>
+              {showAllRuns ? 'Show fewer runs' : `Show all ${runs.length} runs`}
+            </button>
+          )}
         </section>
       )}
     </div>

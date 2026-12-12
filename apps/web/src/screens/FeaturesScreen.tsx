@@ -101,6 +101,7 @@ export function FeaturesScreen() {
   const addDateParts = (name: string): Promise<void> => {
     const part = (datePart: string) => ({
       op: 'addNode' as const,
+      source: 'user' as const,
       node: {
         type: 'derive_feature' as const,
         params: {

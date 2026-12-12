@@ -1,4 +1,5 @@
 import { isActive, paramSpecs } from '@noesis/registry';
+import { useState } from 'react';
 import { ParamEditor } from '../components/ParamEditor';
 import { SettingsSearch } from '../components/SettingsSearch';
 import { Notice } from '../components/ui';
@@ -26,8 +27,17 @@ const MARKER: Record<string, string> = { default: 'default', user: 'you', sugges
 const show = (v: unknown): string =>
   v === null || v === undefined ? 'not set' : Array.isArray(v) ? v.join(', ') : String(v);
 
+/**
+ * The settings a person gave each model, kept while they try others, so going back to a model does
+ * not throw away a search or a careful edit. It lasts for the visit and is keyed by the file.
+ */
+const remembered = new Map<string, ModelChoice>();
+
 export function ModelScreen() {
   const project = useProject();
+  const [restored, setRestored] = useState<string | null>(null);
+  const keyOf = (algorithm: string): string =>
+    `${project.dataset?.name ?? ''}|${project.dataset?.profile.rows ?? 0}|${algorithm}`;
   const mode = useUi((u) => u.mode);
   const { goal, model } = project;
   const task = goal === 'number' ? 'regression' : 'classification';
@@ -75,6 +85,12 @@ export function ModelScreen() {
   const settingsCard =
     model && info ? (
       <section className="card stack" aria-label="Settings">
+        {restored === info.name && (
+          <Notice kind="info">
+            Your earlier settings for {info.name} are back. Choose a preset to start again from its
+            defaults.
+          </Notice>
+        )}
         <div className="row-between">
           <h2>Settings for {info.name}</h2>
           {Object.keys(info.presets.balanced).length > 0 && (
@@ -168,7 +184,19 @@ export function ModelScreen() {
                       role="radio"
                       aria-checked={on}
                       className={`choice model-choice ${on ? 'on' : ''}`}
-                      onClick={() => set(choose(m.id), `Choose ${m.name}`)}
+                      onClick={() => {
+                        if (model && model.algorithm !== m.id)
+                          remembered.set(keyOf(model.algorithm), model);
+                        const earlier =
+                          model?.algorithm === m.id ? undefined : remembered.get(keyOf(m.id));
+                        set(earlier ?? choose(m.id), `Choose ${m.name}`);
+                        setRestored(
+                          earlier &&
+                            JSON.stringify(earlier.params) !== JSON.stringify(choose(m.id).params)
+                            ? m.name
+                            : null,
+                        );
+                      }}
                     >
                       <strong>
                         {m.name}

@@ -117,6 +117,18 @@ export function recordEdit(label: string): void {
   }));
 }
 
+/** The label of an edit with any "Going back to before ..." wrappers taken off, so they never nest. */
+export function plainLabel(label: string): string {
+  let out = label;
+  for (
+    let m = /^Going back to before “(.*)”$/.exec(out);
+    m;
+    m = /^Going back to before “(.*)”$/.exec(out)
+  )
+    out = m[1] as string;
+  return out;
+}
+
 /**
  * Goes back to how the choices were before one earlier edit. Nothing is lost: the choices as they
  * are now are kept as a new version, so going back can itself be undone.
@@ -132,7 +144,7 @@ export async function revertTo(index: number): Promise<void> {
     stack: [
       ...h.stack,
       {
-        label: `Going back to before “${snapshot.label}”`,
+        label: `Going back to before “${plainLabel(snapshot.label)}”`,
         before: current,
         at: new Date().toISOString(),
       },

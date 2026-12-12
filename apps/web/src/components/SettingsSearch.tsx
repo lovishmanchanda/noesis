@@ -5,7 +5,15 @@ import { modelName } from '../pipeline/models';
 import { useProject } from '../state/project';
 import { useUi } from '../state/ui';
 import { SLOW_SECONDS, TOO_SLOW_SECONDS } from '../training/guard';
-import { defaultSpace, runSearch, searchSeconds, stopSearch, useSearch } from '../training/search';
+import { useRuns } from '../runs/store';
+import {
+  defaultSpace,
+  runSearch,
+  searchSeconds,
+  settingsFromSpace,
+  stopSearch,
+  useSearch,
+} from '../training/search';
 import { Notice } from './ui';
 
 const fmt = (v: unknown): string =>
@@ -26,6 +34,7 @@ export function SettingsSearch({
   const project = useProject();
   const mode = useUi((u) => u.mode);
   const { running, result, error, forModel } = useSearch();
+  const runs = useRuns((s) => s.runs);
   const model = project.model;
   const task = project.goal === 'number' ? 'regression' : 'classification';
   const algorithm = model?.algorithm;
@@ -49,7 +58,11 @@ export function SettingsSearch({
       .length,
   );
   const config: SearchConfig = { method, nTrials: trials, folds, timeLimitSeconds: 300, space };
-  const seconds = searchSeconds(model.algorithm, rows, columns, config);
+  const lastRun = runs.find((r) => r.algorithm === model.algorithm && r.status === 'succeeded');
+  const seconds = searchSeconds(model.algorithm, rows, columns, config, {
+    settings: settingsFromSpace(model.algorithm, space),
+    ...(lastRun ? { lastFitSeconds: lastRun.durationMs / 1000 } : {}),
+  });
   const chosen = Object.keys(space);
   const blocked = chosen.length === 0 || seconds > TOO_SLOW_SECONDS;
   const shown = result && forModel === model.algorithm ? result : null;
