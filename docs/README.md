@@ -1,11 +1,12 @@
 # NOESIS: design docs
 
-A browser-based, no-code way to do what people usually do in Jupyter notebooks: load a CSV, clean it, train a model, check it, and export it. The data stays on the user's computer. Suggestions come from explicit, readable rules that show their evidence. Status: building. Phases 0 to 4 (foundations, data in, prepare, train, finish) are done; the engine experiment has run on a Mac and a Windows laptop.
+A browser-based, no-code way to do what people usually do in Jupyter notebooks: load a CSV, clean it, train a model, check it, and export it. The data stays on the user's computer. Suggestions come from explicit, readable rules that show their evidence. Status: a working tool through all fourteen screens (phases 0 to 7 are done); it has been tested on one Mac, with shorter runs on a Windows laptop. New here? Read the [walkthrough](walkthrough.md) first.
 
 ## Reading order
 
 | # | Doc | What it answers | Status |
 |---|---|---|---|
+| 0 | [walkthrough.md](walkthrough.md) | How the whole thing fits together and why: sealed test rows, Python in the browser, the pipeline, the rule engine, a run, testing, trade-offs | start here |
 | 1 | [wizard-screens.md](design/wizard-screens.md) | What the user sees, screen by screen, and what each screen writes | draft |
 | 2 | [pipeline-schema.md](design/pipeline-schema.md) + [pipeline.schema.json](../packages/schema/pipeline.schema.json) | The central file format: a graph of nodes, leakage rules, storage references | draft |
 | 3 | [param-definitions.md](design/param-definitions.md) | Every parameter: type, default, range, when it applies | draft |

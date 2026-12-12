@@ -12,6 +12,8 @@ import {
   type PredictCsvResult,
   type PredictRowResult,
   type SearchConfig,
+  type ChartData,
+  type ChartRequest,
   type TableView,
   type SearchResult,
   type TrainOutcome,
@@ -36,6 +38,8 @@ export class BrowserEngine implements Engine {
   private onProgress: (progress: EngineProgress) => void = () => undefined;
   /** Called with what the engine is loading on first use, and with null when it is done. */
   onNotice: (text: string | null) => void = () => undefined;
+  /** Called when the engine's background worker dies, for example when the browser runs out of memory. */
+  onCrash: (message: string) => void = () => undefined;
   private interrupt: Int32Array | null = null;
   private cancelFlag: Int32Array | null = null;
   private buffers: { interrupt: SharedArrayBuffer | null; cancel: SharedArrayBuffer | null } = {
@@ -81,6 +85,9 @@ export class BrowserEngine implements Engine {
       for (const waiting of this.pending.values())
         waiting.reject(new Error(event.message || 'The engine stopped unexpectedly'));
       this.pending.clear();
+      this.onCrash(
+        'The engine stopped unexpectedly. This usually means the browser ran out of memory, often with a large file or a big model.',
+      );
     };
   }
 
@@ -180,6 +187,20 @@ export class BrowserEngine implements Engine {
       node,
       part,
       String(rows),
+    ]);
+  }
+
+  chartData(
+    pipeline: string,
+    hashes: Record<string, string>,
+    node: string,
+    request: ChartRequest,
+  ): Promise<ChartData> {
+    return this.call<ChartData>('chart_data', [
+      pipeline,
+      JSON.stringify(hashes),
+      node,
+      JSON.stringify(request),
     ]);
   }
 

@@ -8,6 +8,7 @@ import { DOCK_MIN, useDock } from '../state/dock';
 import { CodeWindow } from './CodeWindow';
 import { DataWindow } from './DataWindow';
 import { Help } from './Help';
+import { PhoneNotice } from './PhoneNotice';
 import { Stepper } from './Stepper';
 import { SuggestionsPanel } from './SuggestionsPanel';
 import { TopBar } from './TopBar';
@@ -69,6 +70,8 @@ export function Shell({
   const [helpOpen, setHelpOpen] = useState(false);
   const def = screenDef(screen);
   const notice = useEngine((s) => s.notice);
+  const enginePhase = useEngine((s) => s.phase);
+  const engineError = useEngine((s) => s.error);
   const otherTab = useTabs((s) => s.other);
   const full = nearlyFull(useStorageUse((s) => s.use));
   const heading = useRef<HTMLHeadingElement>(null);
@@ -99,6 +102,21 @@ export function Shell({
       <Help open={helpOpen} onClose={() => setHelpOpen(false)} />
       <Stepper />
       <main className="main" id="main" tabIndex={-1}>
+        <PhoneNotice />
+        {enginePhase === 'error' && (
+          <div className="notice error" role="alert">
+            <p>
+              <strong>The engine has stopped.</strong> {engineError ?? 'It stopped unexpectedly.'}{' '}
+              Your choices and runs are saved on this device, so nothing is lost. Reload the page,
+              then choose Continue.
+            </p>
+            <div className="row">
+              <button type="button" className="primary" onClick={() => window.location.reload()}>
+                Reload the page
+              </button>
+            </div>
+          </div>
+        )}
         {notice && (
           <div className="toast-line" role="status">
             <p>{notice}</p>

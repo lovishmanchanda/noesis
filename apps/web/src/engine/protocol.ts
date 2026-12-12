@@ -42,6 +42,7 @@ export type CallName =
   | 'explain_run'
   | 'tune_search'
   | 'table_after'
+  | 'chart_data'
   | 'test_run'
   | 'predict_csv'
   | 'predict_row'

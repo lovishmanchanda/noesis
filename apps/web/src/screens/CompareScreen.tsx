@@ -1,5 +1,6 @@
 import { modelName } from '../pipeline/models';
 import { useEffect, useMemo, useState } from 'react';
+import { LabelledBars } from '../components/Graphs';
 import { LineChart } from '../components/train/CurveChart';
 import { Notice } from '../components/ui';
 import { buildTrainingPipeline } from '../pipeline/build';
@@ -225,6 +226,21 @@ export function CompareScreen() {
               </tbody>
             </table>
           </div>
+        )}
+        {ranked.length > 1 && (
+          <LabelledBars
+            label={`${info.label} of every run on rows it did not learn from`}
+            items={ranked.flatMap((r) => {
+              const v = validationScore(r);
+              return v === null ? [] : [{ name: r.label, value: v }];
+            })}
+            format={(v) => formatScore(v)}
+            caption={
+              <span className="muted small">
+                {info.higherIsBetter ? 'A longer bar is better.' : 'A shorter bar is better.'}
+              </span>
+            }
+          />
         )}
         {chosen && (
           <p className="muted">

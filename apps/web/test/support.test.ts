@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HELP } from '../src/components/Help';
 import { FULL_SHARE, nearlyFull } from '../src/state/meter';
-import { checkSupport } from '../src/state/support';
+import { checkSupport, isPhone } from '../src/state/support';
 
 const good = {
   WebAssembly: {},
@@ -103,5 +103,22 @@ describe('the error boundary', () => {
     expect(ErrorBoundary.getDerivedStateFromError(new Error('boom'))).toEqual({
       error: new Error('boom'),
     });
+  });
+});
+
+describe('phone detection', () => {
+  it('flags a narrow window and a mobile browser, but not a laptop or a tablet', () => {
+    expect(isPhone({ innerWidth: 390, userAgent: '' })).toBe(true);
+    expect(isPhone({ innerWidth: 1200, userAgentData: { mobile: true } })).toBe(true);
+    expect(
+      isPhone({
+        innerWidth: 1200,
+        userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)',
+      }),
+    ).toBe(true);
+    expect(
+      isPhone({ innerWidth: 1440, userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X)' }),
+    ).toBe(false);
+    expect(isPhone({ innerWidth: 820, userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0)' })).toBe(false);
   });
 });

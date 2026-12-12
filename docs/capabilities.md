@@ -17,7 +17,7 @@ Fourteen screens, in order. Each one unlocks when the one before it is done, and
 | 3 | Target | Choose the column to predict, and which columns to leave out | roles for every column; id-like columns are left out for you |
 | 4 | Tidy | Remove duplicate rows, rows with no target, unwanted columns | a cleaner table, before anything is learned from it |
 | 5 | Split | Divide the rows into training, validation and test | three parts, kept apart; random, class-balanced, by group or by time |
-| 6 | Explore | Look around, using the training rows only | histograms, how each column relates to the target |
+| 6 | Explore | Look around, using the training rows only | a choice of graphs: how one column is spread (bars and a box), two columns against each other, which columns move with the target, how the number columns relate (a grid), a column within each class, where the empty cells are |
 | 7 | Missing values | Fill empty cells and pull in extreme values | fill values learned from the training rows only |
 | 8 | Features | Turn text into numbers, scale columns, split dates, drop constant columns | a table of numbers a model can use |
 | 9 | Model | Choose a model and a preset (fast, balanced, accurate) | settings you can change in Expert mode |
@@ -94,7 +94,9 @@ Every option shows the name of what it runs in its library (`StandardScaler`, `O
 - **Data and versions:** a window that shows the table after any step, with new and changed columns marked, refreshed as steps are added. The test rows are never shown. Every change is kept as a version: look at the data as it was, or go back to it (going back is kept too, so nothing is lost). The last 40 versions are saved with the project.
 - **Code in a project file** is shown and must be allowed before it runs.
 
-**Help and safety nets:** a Help panel (what the splits mean, why the split comes first, the scores, overfitting, where your data lives); a skip link and focus that follows you to each screen's title; a numbers table under every training chart; a line at the top when something large is downloading for the first time; a message instead of a blank page if a screen fails to draw; a warning when NOESIS is open in a second tab or the browser's storage is nearly full; and plain messages when the browser cannot run the engine at all (no WebAssembly, no workers, an insecure address) or lacks isolation (Stop then restarts the engine, about a second).
+**Help and safety nets:** a Help panel (what the splits mean, why the split comes first, the scores, overfitting, where your data lives); a skip link and focus that follows you to each screen's title; a numbers table under every training chart; a line at the top when something large is downloading for the first time; a message instead of a blank page if a screen fails to draw; a warning when NOESIS is open in a second tab or the browser's storage is nearly full; and plain messages when the browser cannot run the engine at all (no WebAssembly, no workers, an insecure address) or lacks isolation (Stop then restarts the engine, about a second); a notice on a phone that a computer or laptop gives a much better experience (it can be dismissed and the app still works); and a message with a reload button if the engine's worker dies, for example when the browser runs out of memory.
+
+**More graphs:** Explain adds mistakes against the predicted value and a histogram of the mistakes (number models), ROC and precision-recall curves (two-class models) and precision and recall for each class; Compare adds a bar chart of every run's validation score; the decision-tree view lets you choose how many levels to show.
 
 **Modes:** Guided (explanations, basic settings, all suggestions) and Expert (every setting, only warnings and above, free navigation). Light and dark themes.
 
@@ -114,7 +116,7 @@ Every option shows the name of what it runs in its library (`StandardScaler`, `O
 | **ONNX export, an HTML or PDF report, a fairness check** | after version 1 |
 | **Sharing a project with run history**, or working together | the project file carries choices only; runs stay on the device |
 | **A canvas to draw the pipeline** | the wizard is first; the pipeline file already allows it |
-| **Firefox, phones and tablets** | built for Chrome and Edge on a computer; Safari's engine passes the automatic tests, Firefox and touch devices are not tested yet |
+| **Firefox, phones and tablets** | built for Chrome and Edge on a computer; Safari's engine passes the automatic tests, Firefox and touch devices are not tested yet. On a phone the page works but asks you to use a computer |
 
 ## How the limits were measured
 

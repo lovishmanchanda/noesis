@@ -49,3 +49,24 @@ export function checkSupport(env: Env): Support {
 }
 
 export const currentSupport = (): Support => checkSupport(globalThis as unknown as Env);
+
+interface PhoneEnv {
+  innerWidth?: number;
+  userAgent?: string;
+  userAgentData?: { mobile?: boolean } | undefined;
+}
+
+/** Whether this looks like a phone: a narrow window, or a browser that says it is a mobile one. */
+export function isPhone(env: PhoneEnv): boolean {
+  if (env.userAgentData?.mobile === true) return true;
+  if (typeof env.innerWidth === 'number' && env.innerWidth < 768) return true;
+  return /Android.+Mobile|iPhone|iPod|Windows Phone/i.test(env.userAgent ?? '');
+}
+
+export const onAPhone = (): boolean =>
+  isPhone({
+    innerWidth: globalThis.innerWidth,
+    userAgent: globalThis.navigator?.userAgent ?? '',
+    userAgentData: (globalThis.navigator as unknown as { userAgentData?: { mobile?: boolean } })
+      ?.userAgentData,
+  });

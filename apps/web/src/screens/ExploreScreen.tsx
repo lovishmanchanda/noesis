@@ -1,4 +1,5 @@
 import { CorrelationBar, Histogram } from '../components/Charts';
+import { ExploreCharts } from '../components/ExploreCharts';
 import { TYPE_LABEL } from '../components/ColumnTable';
 import { Bar, count, percent } from '../components/ui';
 import { useProject } from '../state/project';
@@ -57,6 +58,13 @@ export function ExploreScreen() {
           </p>
         </section>
       )}
+
+      <ExploreCharts
+        columns={columns}
+        rows={profile.rows}
+        target={target?.name}
+        classification={classification}
+      />
 
       <section>
         <h2>The columns the model will learn from</h2>

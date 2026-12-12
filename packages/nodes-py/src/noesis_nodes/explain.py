@@ -172,6 +172,9 @@ def explain(model: Any, data: Data, ctx: Ctx, cancelled: Callable[[], bool] = la
             for i, c in indices
         ]
         out["errorRate"] = float(np.mean(truth.to_numpy() != predicted))
+        curves = _curves(model, frame, truth)
+        if curves is not None:
+            out["curves"] = curves
     else:
         error = predicted - truth.to_numpy()
         order = np.argsort(-np.abs(error))[:WORST_ROWS]
@@ -184,12 +187,51 @@ def explain(model: Any, data: Data, ctx: Ctx, cancelled: Callable[[], bool] = la
             "meanAbsoluteError": float(np.mean(np.abs(error))),
             "p90AbsoluteError": float(np.percentile(np.abs(error), 90)),
         }
+        counts, edges = np.histogram(error, bins=24)
+        out["errorHistogram"] = {"edges": [float(e) for e in edges], "counts": [int(c) for c in counts]}
         out["worst"] = [
             {"position": int(i), "actual": float(truth.iloc[i]), "predicted": float(predicted[i]), "error": float(error[i]),
              "values": {k: _plain(frame[k].iloc[i]) for k in shown}, **as_in_the_file(int(i))}
             for i in order
         ]
     return out
+
+
+def _thin(values: np.ndarray, limit: int = 120) -> list[float]:
+    """At most `limit` evenly spaced points of a curve, always keeping the first and the last."""
+    if len(values) <= limit:
+        return [round(float(v), 5) for v in values]
+    keep = np.unique(np.linspace(0, len(values) - 1, limit).astype(int))
+    return [round(float(values[i]), 5) for i in keep]
+
+
+def _curves(model: Any, frame: pd.DataFrame, truth: pd.Series) -> dict[str, Any] | None:
+    """The ROC and precision-recall curves of a two-class model, or None for any other model.
+
+    The second class (in sorted order) is the one counted as positive. A curve needs a score for
+    each row: a probability, or failing that a distance from the boundary."""
+    from sklearn import metrics as skm
+
+    classes = model.classes
+    if classes is None or len(classes) != 2:
+        return None
+    scores = model.scores(frame)
+    if scores is None:
+        return None
+    scores = np.asarray(scores)
+    if scores.ndim == 2:
+        scores = scores[:, 1]
+    positive = (truth.to_numpy() == classes[1]).astype(int)
+    if positive.min() == positive.max() or not np.isfinite(scores).all():
+        return None
+    fpr, tpr, _ = skm.roc_curve(positive, scores)
+    precision, recall, _ = skm.precision_recall_curve(positive, scores)
+    return {
+        "positive": str(classes[1]),
+        "share": float(positive.mean()),
+        "roc": {"fpr": _thin(fpr), "tpr": _thin(tpr), "auc": float(skm.roc_auc_score(positive, scores))},
+        "pr": {"recall": _thin(recall), "precision": _thin(precision), "average": float(skm.average_precision_score(positive, scores))},
+    }
 
 
 def _plain(value: Any) -> Any:

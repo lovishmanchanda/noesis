@@ -170,6 +170,49 @@ export interface TableView {
   rows: (string | number | boolean | null)[][];
 }
 
+/** What a chart on the Explore screen asks for. Every chart is drawn from the training rows. */
+export type ChartRequest =
+  | { kind: 'scatter'; x: string; y: string; color?: string }
+  | { kind: 'correlation'; columns: string[] }
+  | { kind: 'by_class'; column: string; group: string };
+
+export interface ScatterData {
+  kind: 'scatter';
+  x: string;
+  y: string;
+  /** The values of the colouring column, most common first. Empty when the points are not coloured. */
+  groups: string[];
+  /** x, y and the index of the point's group. */
+  points: [number, number, number][];
+  rows: number;
+  /** Rows with a value for both columns. */
+  used: number;
+  /** Points drawn: a sample when there are many. */
+  shown: number;
+  correlation: number | null;
+}
+export interface CorrelationData {
+  kind: 'correlation';
+  columns: string[];
+  matrix: (number | null)[][];
+}
+export interface ByClassData {
+  kind: 'by_class';
+  column: string;
+  group: string;
+  groups: {
+    group: string;
+    count: number;
+    min: number | null;
+    q1: number | null;
+    median: number | null;
+    q3: number | null;
+    max: number | null;
+    mean: number | null;
+  }[];
+}
+export type ChartData = ScatterData | CorrelationData | ByClassData;
+
 /** Settings tried by cross-validation on the training rows, best first. */
 export interface SearchResult {
   algorithm: string;
@@ -205,6 +248,16 @@ export interface Explanation {
     meanError: number;
     meanAbsoluteError: number;
     p90AbsoluteError: number;
+  };
+  /** How far off the answers were, in bars (a number model). */
+  errorHistogram?: { edges: number[]; counts: number[] };
+  /** ROC and precision-recall curves (a two-class model). The second class is the positive one. */
+  curves?: {
+    positive: string;
+    /** The share of rows that are the positive class. */
+    share: number;
+    roc: { fpr: number[]; tpr: number[]; auc: number };
+    pr: { recall: number[]; precision: number[]; average: number };
   };
   worst: {
     position: number;
@@ -299,6 +352,13 @@ export interface Engine {
     part: 'train' | 'validation' | 'all',
     rows: number,
   ): Promise<TableView>;
+  /** Points and summaries for a chart of the training rows as they leave one step. */
+  chartData(
+    pipeline: string,
+    hashes: Record<string, string>,
+    node: string,
+    request: ChartRequest,
+  ): Promise<ChartData>;
   /** Whether a trained run is still in the engine's memory (it is not after a reload). */
   hasRun(runId: string): Promise<boolean>;
   /** What the model relies on and where it fails, on validation rows. */
