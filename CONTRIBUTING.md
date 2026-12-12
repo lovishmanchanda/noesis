@@ -50,6 +50,10 @@ pnpm --filter @noesis/schema generate   # regenerate types after changing the JS
 
 CI runs the same checks.
 
+## Deploy
+
+The site is static files, so any host that can set response headers works. It is set up for Cloudflare: `wrangler.jsonc` points at the built folder, and the headers come from `apps/web/public/_headers`. In Cloudflare's dashboard, connect the repository and use `pnpm build:web` as the build command and `npx wrangler deploy` as the deploy command, with the build variable `NODE_VERSION` set to `22`. Check a deployed copy by typing `crossOriginIsolated` in the browser console: it must print `true`, or Stop falls back to restarting the engine.
+
 ## End-to-end tests
 
 `pnpm e2e` builds the site, serves it with the headers it ships with, and drives it in Chromium, Firefox and WebKit (the engine of Safari) with Playwright: the start screen, the help panel, the whole flow from a sample to an exported model, Stop, and an empty file. The browsers are large, so they live inside the project folder and git ignores them. Install them once, and delete them when you are done:
